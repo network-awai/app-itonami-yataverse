@@ -44,23 +44,41 @@ import type {
   SubEarthL3StreetPayload,
 } from './sub-earth-loader.mts';
 import type {
-  BuildingEquipmentAsset,
   BuildingStoreySlice,
   BuildingsIndexPayload,
-  PilotBuildingId,
   SingleBuildingBimPackPayload,
 } from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
 import {
   BIM_STOREY_FILTER_IDS,
   BIM_STOREY_FILTER_LABELS,
   BIM_TIER_BILINGUAL_TOOLTIPS,
-  PILOT_BUILDING_SHORT_LABELS,
-  computeBimMepPlacements,
   filterBimStoreysBySlice,
   scaleFootprintAroundCenter,
-  type BimMepPlacement,
   type BimStoreyFilterId,
 } from './building-bim-loader.mts';
+import {
+  FALLBACK_COUNTRY_SAMPLE_COORDS,
+  GLOBAL_BUILDING_SHORT_LABELS,
+  GLOBAL_CITY_UI_DESCRIPTORS,
+  GLOBAL_FLAGSHIP_REGIONS,
+  INTERNATIONAL_CITY_WATER_BACKDROPS,
+  buildCityGridPaths,
+  buildCityGroundPlate,
+  buildCityUrbanContextBlocks,
+  computeUnifiedBimMepPlacements,
+  getGlobalRegionDescriptor,
+  isValidGlobalInternationalRegionId,
+  normalizeGlobalBuildingToUnified,
+  normalizeTokyoPackToUnified,
+  type GlobalBuildingId,
+  type GlobalBuildingIndexEntry,
+  type GlobalBuildingRecord,
+  type GlobalFlagshipRegionId,
+  type GlobalRegionOrFallbackId,
+  type UnifiedBimEquipmentRow,
+  type UnifiedBimMepPlacement,
+  type UnifiedBuildingBimScenePack,
+} from './global-region-loader.mts';
 import type { SubEarthVertexWhatIfResult } from './sub-earth-vertex-whatif.mts';
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
@@ -89,12 +107,14 @@ export interface SubEarthCameraTelemetry {
 
 export interface SubEarthTokyoSceneProps {
   readonly activeBand: SeamlessScaleBandId;
+  readonly activeRegionId?: GlobalRegionOrFallbackId;
   readonly theme: YataverseTheme;
   readonly webGlOk: boolean;
   readonly DeckGLComponent: ComponentType<Record<string, unknown>> | null;
   readonly layersModule: DeckLayersMap | null;
   readonly coreModule: DeckCoreMap | null;
   readonly japanGeoFeatures?: ReadonlyArray<Record<string, unknown>> | null;
+  readonly worldGeoFeatures?: ReadonlyArray<Record<string, unknown>> | null;
   readonly lMinus05Data: BridgeLMinus05JapanPayload | null;
   readonly l1Data: SubEarthL1CityPayload | null;
   readonly lMinus15Data: BridgeLMinus15WardPayload | null;
@@ -109,6 +129,7 @@ export interface SubEarthTokyoSceneProps {
   readonly piiGateBadgeStatus: 'redacted-verified' | 'not-applicable-cadastre' | null;
   readonly selectedRid: string | null;
   readonly vertexOpen: boolean;
+  readonly sqlOpen?: boolean;
   readonly vertexHighlight: SubEarthVertexWhatIfResult | null;
   readonly cameraCommandNonce: number;
   readonly cameraCommandTarget?: {
@@ -120,19 +141,25 @@ export interface SubEarthTokyoSceneProps {
     readonly animate?: boolean;
   } | null;
   readonly buildingsIndex?: BuildingsIndexPayload | null;
-  readonly selectedBimBuildingId?: PilotBuildingId | null;
+  readonly globalBuildingsIndex?: readonly GlobalBuildingIndexEntry[] | null;
+  readonly selectedBimBuildingId?: GlobalBuildingId | null;
   readonly activeBimPack?: SingleBuildingBimPackPayload | null;
+  readonly activeGlobalBuilding?: GlobalBuildingRecord | null;
+  readonly fallbackCountryIso2?: string;
+  readonly fallbackNearestHubId?: GlobalFlagshipRegionId;
   readonly bimStoreyFilter?: BimStoreyFilterId;
   readonly bimShowMep?: boolean;
-  readonly onSelectBimBuilding?: (id: PilotBuildingId | null) => void;
+  readonly onSelectRegion?: (regionId: GlobalRegionOrFallbackId) => void;
+  readonly onSelectBimBuilding?: (id: GlobalBuildingId | null) => void;
   readonly onChangeBimStoreyFilter?: (filter: BimStoreyFilterId) => void;
   readonly onToggleBimShowMep?: () => void;
-  readonly onSelectBimMepAsset?: (asset: BuildingEquipmentAsset) => void;
+  readonly onSelectBimMepAsset?: (asset: UnifiedBimEquipmentRow) => void;
   readonly onPersistentMapViewMount?: () => void;
   readonly onCameraTelemetryChange?: (t: SubEarthCameraTelemetry) => void;
   readonly onSelectObject: (rid: string, meta?: { label: string; kind: string; building?: L2PlateauBuilding; streetObj?: L3StreetObject }) => void;
   readonly onWebGlError: () => void;
 }
+export type GlobalSubEarthSceneProps = SubEarthTokyoSceneProps;
 
 interface SubEarthViewState {
   longitude: number;
@@ -157,6 +184,15 @@ const DRAFTING_PLATE_POLY: ReadonlyArray<[number, number]> = [
   [PLATE_BOUNDS.maxLon, PLATE_BOUNDS.maxLat],
   [PLATE_BOUNDS.minLon, PLATE_BOUNDS.maxLat],
   [PLATE_BOUNDS.minLon, PLATE_BOUNDS.minLat],
+];
+
+// Global sea plate for persistent MapView so zero dark canvas void appears anywhere on Earth.
+const GLOBAL_SEA_PLATE_POLY: ReadonlyArray<[number, number]> = [
+  [-179.9, -84],
+  [179.9, -84],
+  [179.9, 84],
+  [-179.9, 84],
+  [-179.9, -84],
 ];
 
 // Wide Pacific/Japan backdrop sea plate for L-0.5 so zero dark canvas void appears.
@@ -462,15 +498,17 @@ function projectToApproxScreen(
   return [x, y];
 }
 
-export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement {
+export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactElement {
   const {
     activeBand,
+    activeRegionId = 'jp-tokyo-marunouchi',
     theme,
     webGlOk,
     DeckGLComponent,
     layersModule,
     coreModule,
     japanGeoFeatures,
+    worldGeoFeatures = null,
     lMinus05Data,
     l1Data,
     lMinus15Data,
@@ -485,14 +523,20 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     piiGateBadgeStatus,
     selectedRid,
     vertexOpen,
+    sqlOpen = false,
     vertexHighlight,
     cameraCommandNonce,
     cameraCommandTarget,
     buildingsIndex = null,
+    globalBuildingsIndex = null,
     selectedBimBuildingId = null,
     activeBimPack = null,
+    activeGlobalBuilding = null,
+    fallbackCountryIso2 = 'DE',
+    fallbackNearestHubId = 'fr-paris-ladefense',
     bimStoreyFilter = 'all',
     bimShowMep = true,
+    onSelectRegion,
     onSelectBimBuilding,
     onChangeBimStoreyFilter,
     onToggleBimShowMep,
@@ -502,6 +546,12 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     onSelectObject,
     onWebGlError,
   } = props;
+
+  const isTokyoRegion = activeRegionId === 'jp-tokyo-marunouchi';
+  const isFallback195 = activeRegionId === 'global-195-fallback';
+  const isIntlCity = isValidGlobalInternationalRegionId(activeRegionId);
+  const activeRegionUi = GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId];
+  const activeFlagshipDesc = isTokyoRegion || isIntlCity ? getGlobalRegionDescriptor(activeRegionId) : undefined;
 
   const isNight = theme === 'night';
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -552,6 +602,24 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   useEffect(() => () => cancelTween(), []);
 
   const [viewState, setViewState] = useState<SubEarthViewState>(() => {
+    if (cameraCommandTarget) {
+      return {
+        longitude: cameraCommandTarget.longitude,
+        latitude: cameraCommandTarget.latitude,
+        zoom: cameraCommandTarget.zoom,
+        pitch: cameraCommandTarget.pitch,
+        bearing: cameraCommandTarget.bearing,
+      };
+    }
+    if (!isTokyoRegion) {
+      return {
+        longitude: activeRegionUi.center[0],
+        latitude: activeRegionUi.center[1],
+        zoom: activeRegionUi.overviewZoom,
+        pitch: isFallback195 ? 0 : (activeBand === 'L-0.5' ? 0 : 48),
+        bearing: isFallback195 ? 0 : -16,
+      };
+    }
     const spec = SEAMLESS_BAND_SPEC_MAP[activeBand];
     return {
       longitude: spec.defaultCenter[0],
@@ -610,7 +678,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     manualPitchOverrideRef.current = false;
     lastUserZoomRef.current = false;
     setActivePoseRid(null);
-    const shouldAnimate = Boolean(target.animate) && Math.abs(target.zoom - viewState.zoom) <= 3.0;
+    const distDeg = Math.hypot(target.longitude - viewState.longitude, target.latitude - viewState.latitude);
+    const shouldAnimate = Boolean(target.animate) && Math.abs(target.zoom - viewState.zoom) <= 3.0 && distDeg < 1.5;
     const goal: SubEarthViewState = {
       longitude: target.longitude,
       latitude: target.latitude,
@@ -709,11 +778,30 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const wStreet = activeBand === 'L-3' ? 1 : liveBlend.bandWeights['L-3'];
   const isShowDynamic = activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' || activeBand === 'L-3' || liveBlend.log10Km <= 0.72;
 
-  const bimControlBarVisible = (activeBand === 'L-2.5' || activeBand === 'L-3') && selectedBimBuildingId !== null;
-  const bimMepPlacements = useMemo<readonly BimMepPlacement[]>(() => {
-    if (!activeBimPack || !bimShowMep || !bimControlBarVisible) return [];
-    return computeBimMepPlacements(activeBimPack, bimStoreyFilter);
-  }, [activeBimPack, bimShowMep, bimControlBarVisible, bimStoreyFilter]);
+  const unifiedBimPack = useMemo<UnifiedBuildingBimScenePack | null>(() => {
+    if (isTokyoRegion && activeBimPack) return normalizeTokyoPackToUnified(activeBimPack);
+    if (isIntlCity && activeGlobalBuilding) return normalizeGlobalBuildingToUnified(activeGlobalBuilding);
+    return null;
+  }, [isTokyoRegion, isIntlCity, activeBimPack, activeGlobalBuilding]);
+
+  const bimControlBarVisible = !isFallback195 && (activeBand === 'L-2.5' || activeBand === 'L-3') && selectedBimBuildingId !== null;
+  const bimMepPlacements = useMemo<readonly UnifiedBimMepPlacement[]>(() => {
+    if (!unifiedBimPack || !bimShowMep || !bimControlBarVisible) return [];
+    return computeUnifiedBimMepPlacements(unifiedBimPack, bimStoreyFilter);
+  }, [unifiedBimPack, bimShowMep, bimControlBarVisible, bimStoreyFilter]);
+
+  const intlCityGridPaths = useMemo(
+    () => (isIntlCity ? buildCityGridPaths(activeRegionId) : []),
+    [isIntlCity, activeRegionId],
+  );
+  const intlCityGroundPlate = useMemo(
+    () => (isIntlCity ? buildCityGroundPlate(activeRegionId) : []),
+    [isIntlCity, activeRegionId],
+  );
+  const intlContextBlocks = useMemo(
+    () => (isIntlCity && globalBuildingsIndex ? buildCityUrbanContextBlocks(globalBuildingsIndex) : []),
+    [isIntlCity, globalBuildingsIndex],
+  );
 
   const highlightedBimTiers = useMemo(
     () => new Set(vertexOpen ? (vertexHighlight?.buildingWhatIf?.highlightedStoreyTiers ?? []) : []),
@@ -728,13 +816,35 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const labels = useMemo(() => {
     const raw: Array<{ id: string; text: string; lon: number; lat: number; alt: number; priority: number; kind: string }> = [];
 
-    if (bimControlBarVisible && activeBimPack) {
+    if (isFallback195) {
+      for (const r of GLOBAL_FLAGSHIP_REGIONS) {
+        raw.push({
+          id: 'hub-' + r.regionId,
+          text: `${GLOBAL_CITY_UI_DESCRIPTORS[r.regionId].switcherLabel} · 3 BIM`,
+          lon: r.center.lon,
+          lat: r.center.lat,
+          alt: 0,
+          priority: r.regionId === fallbackNearestHubId ? 11 : 8,
+          kind: r.regionId === fallbackNearestHubId ? 'hub' : 'bim',
+        });
+      }
+      const fbCoord = FALLBACK_COUNTRY_SAMPLE_COORDS[fallbackCountryIso2] ?? FALLBACK_COUNTRY_SAMPLE_COORDS.DE!;
+      raw.push({
+        id: 'fallback-target',
+        text: `${fbCoord.city} (${fallbackCountryIso2}) · 195-Nation Bridge`,
+        lon: fbCoord.lon,
+        lat: fbCoord.lat,
+        alt: 0,
+        priority: 12,
+        kind: 'underground',
+      });
+    } else if (bimControlBarVisible && unifiedBimPack) {
       raw.push({
         id: 'bim-hero-label',
-        text: `${PILOT_BUILDING_SHORT_LABELS[activeBimPack.buildingId]} · ◎ HYPOTHESIS BIM`,
-        lon: activeBimPack.lon,
-        lat: activeBimPack.lat,
-        alt: activeBimPack.heightMeters + 16,
+        text: `${GLOBAL_BUILDING_SHORT_LABELS[unifiedBimPack.buildingId]} · ◎ HYPOTHESIS BIM`,
+        lon: unifiedBimPack.lon,
+        lat: unifiedBimPack.lat,
+        alt: unifiedBimPack.heightMeters + 18,
         priority: 12,
         kind: 'hypothesis',
       });
@@ -743,7 +853,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           const isHot = p.asset.inspectionOverdue || highlightedBimCategories.has(p.asset.category);
           raw.push({
             id: 'bim-mep-lbl-' + p.asset.assetId,
-            text: p.shortLabelJa,
+            text: p.shortLabel,
             lon: p.lon,
             lat: p.lat,
             alt: p.isUnderground ? p.zBaseM + p.heightM + 4 : p.zBaseM + p.heightM + 6,
@@ -751,6 +861,18 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             kind: isHot ? 'site' : p.isUnderground ? 'underground' : 'vehicle',
           });
         }
+      }
+    } else if (isIntlCity && globalBuildingsIndex) {
+      for (const b of globalBuildingsIndex) {
+        raw.push({
+          id: 'intl-bldg-' + b.buildingId,
+          text: `${GLOBAL_BUILDING_SHORT_LABELS[b.buildingId]} · BIM`,
+          lon: b.lon,
+          lat: b.lat,
+          alt: b.heightMeters + 22,
+          priority: 10,
+          kind: 'bim',
+        });
       }
     } else if (activeBand === 'L-0.5' && lMinus05Data) {
       for (const a of lMinus05Data.regionalAnchors) {
@@ -872,25 +994,26 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
 
     raw.sort((a, b) => b.priority - a.priority);
     const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-    const avoidLeftX = vertexOpen ? 434 : bimControlBarVisible ? 548 : 340;
+    const avoidLeftX = vertexOpen ? 444 : bimControlBarVisible ? 560 : 410;
     const avoidTopLeftY = vertexOpen
       ? size.h - 110
       : bimControlBarVisible
-        ? 238
-        : (activeBand === 'L-3' ? 198 : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' ? 174 : 132);
-    const avoidRightX = selectedRid || bimControlBarVisible ? size.w - 424 : size.w - 18;
+        ? 272
+        : (activeBand === 'L-3' ? 236 : 196);
+    const avoidRightX = selectedRid || bimControlBarVisible || isFallback195 ? size.w - 432 : size.w - 18;
+    const avoidBottomY = sqlOpen ? size.h - 380 : size.h - 110;
     const result: Array<{ id: string; text: string; position: [number, number, number]; kind: string }> = [];
 
     for (const c of raw) {
       const pt = projectToApproxScreen(c.lon, c.lat, c.alt, viewState, size.w, size.h);
       if (!pt) continue;
       const [sx, sy] = pt;
-      const estW = Math.max(76, c.text.length * 9.2 + 16);
+      const estW = Math.max(76, c.text.length * 8.4 + 16);
       const estH = 22;
       const box = { x1: sx - estW / 2, y1: sy - estH / 2, x2: sx + estW / 2, y2: sy + estH / 2 };
-      if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 98 || box.y2 > size.h - 108) continue;
+      if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 126 || box.y2 > avoidBottomY) continue;
       if (box.x1 < avoidLeftX && box.y1 < avoidTopLeftY) continue;
-      if ((selectedRid || bimControlBarVisible) && box.x2 > avoidRightX) continue;
+      if ((selectedRid || bimControlBarVisible || isFallback195) && box.x2 > avoidRightX) continue;
       const collides = placed.some(
         (b) => !(box.x2 + 6 < b.x1 || box.x1 - 6 > b.x2 || box.y2 + 4 < b.y1 || box.y1 - 4 > b.y2),
       );
@@ -899,7 +1022,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       result.push({ id: c.id, text: c.text, position: [c.lon, c.lat, c.alt], kind: c.kind });
     }
     return result;
-  }, [activeBand, lMinus05Data, l1Data, l2Data, l3Data, flowMeshes, undergroundPassages, urbanEvents, vehicles, overlays, selectedRid, highlightedBuildings, viewState, size, vertexOpen, liveBlend.buildingElevationScale, bimControlBarVisible, activeBimPack, bimShowMep, bimMepPlacements, highlightedBimCategories, buildingsIndex]);
+  }, [activeBand, isFallback195, isIntlCity, fallbackCountryIso2, fallbackNearestHubId, globalBuildingsIndex, lMinus05Data, l1Data, l2Data, l3Data, flowMeshes, undergroundPassages, urbanEvents, vehicles, overlays, selectedRid, highlightedBuildings, viewState, size, vertexOpen, sqlOpen, liveBlend.buildingElevationScale, bimControlBarVisible, unifiedBimPack, bimShowMep, bimMepPlacements, highlightedBimCategories, buildingsIndex]);
 
   const deckLayers = useMemo(() => {
     if (!DeckGLComponent || !layersModule) return [];
@@ -912,124 +1035,373 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     const TextLayer = L.TextLayer;
     const built: unknown[] = [];
 
-    // 1. Continuous Geographic Sea + Verified Natural Earth Japan / fallback + Kanto Drafting Plate (0 external tiles!)
+    // 1. Continuous Geographic Sea + Verified Natural Earth 1:50m Countries + Regional Drafting Plate (0 external tiles!)
     const GeoJsonLayer = L.GeoJsonLayer;
     const hasNaturalEarthJp = Boolean(GeoJsonLayer && japanGeoFeatures && japanGeoFeatures.length > 0);
-    if (SolidPolygonLayer) {
-      built.push(new SolidPolygonLayer({
-        id: 'seamless-sea-plate',
-        data: [{ polygon: JAPAN_SEA_PLATE_POLY }],
-        getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: isNight ? [9, 14, 24, 255] : [221, 229, 232, 255],
-        pickable: false,
-      }));
+    const hasNaturalEarthWorld = Boolean(GeoJsonLayer && worldGeoFeatures && worldGeoFeatures.length > 0);
 
-      if (!hasNaturalEarthJp) {
+    if (isTokyoRegion) {
+      if (SolidPolygonLayer) {
         built.push(new SolidPolygonLayer({
-          id: 'seamless-japan-land',
-          data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+          id: 'seamless-sea-plate',
+          data: [{ polygon: JAPAN_SEA_PLATE_POLY }],
           getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-          getFillColor: isNight ? [20, 26, 38, 255] : [244, 240, 231, 255],
+          getFillColor: isNight ? [9, 14, 24, 255] : [221, 229, 232, 255],
+          pickable: false,
+        }));
+
+        if (!hasNaturalEarthJp) {
+          built.push(new SolidPolygonLayer({
+            id: 'seamless-japan-land',
+            data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+            getFillColor: isNight ? [20, 26, 38, 255] : [244, 240, 231, 255],
+            pickable: false,
+          }));
+        }
+
+        if (activeBand !== 'L-0.5') {
+          built.push(new SolidPolygonLayer({
+            id: 'sub-earth-ground-plate',
+            data: [{ polygon: DRAFTING_PLATE_POLY }],
+            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+            getFillColor: isNight ? [15, 20, 31, 255] : [243, 239, 230, 255],
+            pickable: false,
+          }));
+          built.push(new SolidPolygonLayer({
+            id: 'sub-earth-tokyo-bay',
+            data: [TOKYO_BAY_WATER_POLYGON],
+            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+            getFillColor: isNight ? [17, 30, 48, 240] : [206, 221, 226, 235],
+            pickable: false,
+          }));
+          built.push(new SolidPolygonLayer({
+            id: 'sub-earth-imperial-moat',
+            data: [{ polygon: IMPERIAL_MOAT_POLY }],
+            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+            getFillColor: isNight ? [22, 35, 52, 220] : [206, 221, 224, 215],
+            pickable: false,
+          }));
+        }
+      }
+
+      if (hasNaturalEarthJp && GeoJsonLayer && japanGeoFeatures) {
+        built.push(new GeoJsonLayer({
+          id: 'seamless-japan-natural-earth',
+          data: { type: 'FeatureCollection', features: japanGeoFeatures },
+          filled: true,
+          stroked: true,
+          getFillColor: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            if (iso === 'JP') return isNight ? [24, 32, 46, 255] : [246, 242, 233, 255];
+            return isNight ? [16, 21, 32, 200] : [233, 229, 219, 210];
+          },
+          getLineColor: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            if (iso === 'JP') return isNight ? [148, 163, 184, 220] : [105, 98, 86, 220];
+            return isNight ? [71, 85, 105, 140] : [168, 162, 152, 150];
+          },
+          lineWidthUnits: 'pixels',
+          getLineWidth: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            return iso === 'JP' ? 1.4 : 0.8;
+          },
           pickable: false,
         }));
       }
 
-      if (activeBand !== 'L-0.5') {
-        built.push(new SolidPolygonLayer({
-          id: 'sub-earth-ground-plate',
-          data: [{ polygon: DRAFTING_PLATE_POLY }],
-          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-          getFillColor: isNight ? [15, 20, 31, 255] : [243, 239, 230, 255],
-          pickable: false,
-        }));
-        built.push(new SolidPolygonLayer({
-          id: 'sub-earth-tokyo-bay',
-          data: [TOKYO_BAY_WATER_POLYGON],
-          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-          getFillColor: isNight ? [17, 30, 48, 240] : [206, 221, 226, 235],
-          pickable: false,
-        }));
-        built.push(new SolidPolygonLayer({
-          id: 'sub-earth-imperial-moat',
-          data: [{ polygon: IMPERIAL_MOAT_POLY }],
-          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-          getFillColor: isNight ? [22, 35, 52, 220] : [206, 221, 224, 215],
-          pickable: false,
-        }));
-      }
-    }
-
-    if (hasNaturalEarthJp && GeoJsonLayer && japanGeoFeatures) {
-      built.push(new GeoJsonLayer({
-        id: 'seamless-japan-natural-earth',
-        data: { type: 'FeatureCollection', features: japanGeoFeatures },
-        filled: true,
-        stroked: true,
-        getFillColor: (f: { properties?: Record<string, unknown> }) => {
-          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
-          if (iso === 'JP') return isNight ? [24, 32, 46, 255] : [246, 242, 233, 255];
-          return isNight ? [16, 21, 32, 200] : [233, 229, 219, 210];
-        },
-        getLineColor: (f: { properties?: Record<string, unknown> }) => {
-          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
-          if (iso === 'JP') return isNight ? [148, 163, 184, 220] : [105, 98, 86, 220];
-          return isNight ? [71, 85, 105, 140] : [168, 162, 152, 150];
-        },
-        lineWidthUnits: 'pixels',
-        getLineWidth: (f: { properties?: Record<string, unknown> }) => {
-          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
-          return iso === 'JP' ? 1.4 : 0.8;
-        },
-        pickable: false,
-      }));
-    }
-
-    if (PathLayer) {
-      built.push(new PathLayer({
-        id: 'seamless-regional-grid',
-        data: REGIONAL_GRID_PATHS,
-        getPath: (d: { path: [number, number][] }) => d.path,
-        getColor: isNight ? [56, 70, 96, a255(activeBand === 'L-0.5' ? 0.35 : 0.14)] : [168, 178, 182, a255(activeBand === 'L-0.5' ? 0.42 : 0.16)],
-        getWidth: 1,
-        widthUnits: 'pixels',
-        pickable: false,
-      }));
-      if (!hasNaturalEarthJp && (activeBand === 'L-0.5' || liveBlend.log10Km > 1.8)) {
+      if (PathLayer) {
         built.push(new PathLayer({
-          id: 'seamless-japan-coastline-stroke',
-          data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
-          getPath: (d: { polygon: [number, number][] }) => d.polygon,
-          getColor: isNight ? [100, 116, 139, 215] : [115, 108, 96, 210],
-          getWidth: 1.4,
-          widthUnits: 'pixels',
-          pickable: false,
-        }));
-      }
-      if (activeBand !== 'L-0.5') {
-        built.push(new PathLayer({
-          id: 'sub-earth-waterways',
-          data: SUMIDA_NIHONBASHI_WATERWAYS,
+          id: 'seamless-regional-grid',
+          data: REGIONAL_GRID_PATHS,
           getPath: (d: { path: [number, number][] }) => d.path,
-          getColor: isNight ? [30, 58, 92, 200] : [166, 198, 210, 215],
-          getWidth: (d: { id: string }) => (d.id === 'sumida-river' ? 7 : 3),
-          widthUnits: 'pixels',
-          capRounded: true,
-          pickable: false,
-        }));
-        built.push(new PathLayer({
-          id: 'sub-earth-drafting-grid',
-          data: ARCHITECTURAL_GRID_PATHS,
-          getPath: (d: { path: [number, number][] }) => d.path,
-          getColor: isNight ? [42, 52, 72, 95] : [215, 209, 196, 128],
+          getColor: isNight ? [56, 70, 96, a255(activeBand === 'L-0.5' ? 0.35 : 0.14)] : [168, 178, 182, a255(activeBand === 'L-0.5' ? 0.42 : 0.16)],
           getWidth: 1,
           widthUnits: 'pixels',
           pickable: false,
         }));
+        if (!hasNaturalEarthJp && (activeBand === 'L-0.5' || liveBlend.log10Km > 1.8)) {
+          built.push(new PathLayer({
+            id: 'seamless-japan-coastline-stroke',
+            data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+            getPath: (d: { polygon: [number, number][] }) => d.polygon,
+            getColor: isNight ? [100, 116, 139, 215] : [115, 108, 96, 210],
+            getWidth: 1.4,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+        if (activeBand !== 'L-0.5') {
+          built.push(new PathLayer({
+            id: 'sub-earth-waterways',
+            data: SUMIDA_NIHONBASHI_WATERWAYS,
+            getPath: (d: { path: [number, number][] }) => d.path,
+            getColor: isNight ? [30, 58, 92, 200] : [166, 198, 210, 215],
+            getWidth: (d: { id: string }) => (d.id === 'sumida-river' ? 7 : 3),
+            widthUnits: 'pixels',
+            capRounded: true,
+            pickable: false,
+          }));
+          built.push(new PathLayer({
+            id: 'sub-earth-drafting-grid',
+            data: ARCHITECTURAL_GRID_PATHS,
+            getPath: (d: { path: [number, number][] }) => d.path,
+            getColor: isNight ? [42, 52, 72, 95] : [215, 209, 196, 128],
+            getWidth: 1,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+      }
+    } else {
+      // International Flagship City or 195-Country Universal Bridge Backdrop (Natural Earth 1:50m + Architectural Urban Grid)
+      if (SolidPolygonLayer) {
+        built.push(new SolidPolygonLayer({
+          id: 'global-sea-plate',
+          data: [{ polygon: GLOBAL_SEA_PLATE_POLY }],
+          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+          getFillColor: isNight ? [9, 14, 24, 255] : [218, 227, 232, 255],
+          pickable: false,
+        }));
+      }
+
+      if (hasNaturalEarthWorld && GeoJsonLayer && worldGeoFeatures) {
+        const highlightIso = isFallback195 ? fallbackCountryIso2 : activeRegionUi.countryIso2;
+        built.push(new GeoJsonLayer({
+          id: 'global-natural-earth-countries',
+          data: { type: 'FeatureCollection', features: worldGeoFeatures },
+          filled: true,
+          stroked: true,
+          getFillColor: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            if (isFallback195 && iso === highlightIso) {
+              return isNight ? [120, 53, 15, 235] : [238, 212, 196, 255];
+            }
+            if (iso === highlightIso) {
+              return isNight ? [24, 32, 46, 255] : [245, 241, 232, 255];
+            }
+            return isNight ? [16, 22, 34, 225] : [234, 230, 220, 235];
+          },
+          getLineColor: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            if (iso === highlightIso) return isNight ? [249, 115, 22, 235] : [146, 64, 14, 225];
+            return isNight ? [71, 85, 105, 180] : [148, 140, 128, 195];
+          },
+          lineWidthUnits: 'pixels',
+          getLineWidth: (f: { properties?: Record<string, unknown> }) => {
+            const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+            return iso === highlightIso ? 1.8 : 0.9;
+          },
+          pickable: false,
+          updateTriggers: { getFillColor: [isNight, highlightIso, isFallback195], getLineColor: [isNight, highlightIso] },
+        }));
+      }
+
+      if (isIntlCity) {
+        const cityWater = INTERNATIONAL_CITY_WATER_BACKDROPS[activeRegionId];
+        if (SolidPolygonLayer && activeBand !== 'L-0.5') {
+          built.push(new SolidPolygonLayer({
+            id: 'global-city-ground-plate',
+            data: [{ polygon: intlCityGroundPlate }],
+            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+            getFillColor: isNight ? [15, 20, 31, 248] : [243, 239, 230, 248],
+            pickable: false,
+          }));
+          if (cityWater.waterPolygons.length > 0) {
+            built.push(new SolidPolygonLayer({
+              id: 'global-city-water-polygons',
+              data: cityWater.waterPolygons,
+              getPolygon: (d: { polygon: ReadonlyArray<readonly [number, number]> }) => d.polygon,
+              getFillColor: isNight ? [17, 34, 56, 242] : [196, 216, 224, 240],
+              pickable: false,
+            }));
+          }
+        }
+        if (PathLayer && activeBand !== 'L-0.5') {
+          if (cityWater.waterways.length > 0) {
+            built.push(new PathLayer({
+              id: 'global-city-waterways',
+              data: cityWater.waterways,
+              getPath: (d: { path: ReadonlyArray<readonly [number, number]> }) => d.path,
+              getColor: isNight ? [30, 58, 92, 210] : [162, 196, 210, 225],
+              getWidth: (d: { widthPx: number }) => d.widthPx,
+              widthUnits: 'pixels',
+              capRounded: true,
+              pickable: false,
+            }));
+          }
+          built.push(new PathLayer({
+            id: 'global-city-drafting-grid',
+            data: intlCityGridPaths,
+            getPath: (d: { path: [number, number][] }) => d.path,
+            getColor: isNight ? [42, 52, 72, 100] : [210, 204, 190, 140],
+            getWidth: 1,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+
+        // Urban architectural context massing blocks (grounding the 3 flagship towers cleanly)
+        if (PolygonLayer && intlContextBlocks.length > 0 && activeBand !== 'L-0.5') {
+          const hasSlice = bimControlBarVisible && Boolean(unifiedBimPack);
+          built.push(new PolygonLayer({
+            id: 'global-city-context-blocks',
+            data: intlContextBlocks,
+            getPolygon: (d: { polygon: ReadonlyArray<readonly [number, number]> }) => d.polygon,
+            extruded: true,
+            filled: true,
+            stroked: true,
+            opacity: hasSlice ? 0.24 : 0.42,
+            getElevation: (d: { heightM: number }) => d.heightM,
+            getFillColor: isNight ? [48, 58, 76, 175] : [224, 219, 208, 190],
+            getLineColor: isNight ? [100, 116, 139, 130] : [148, 140, 128, 145],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 0.8,
+            pickable: false,
+          }));
+        }
+
+        // 3 Iconic Extruded 3D Landmark Buildings + BIM Badges/Beacons
+        if (globalBuildingsIndex && globalBuildingsIndex.length > 0) {
+          const hasActiveBimSlice = bimControlBarVisible && Boolean(unifiedBimPack);
+          const visibleLandmarks = hasActiveBimSlice
+            ? globalBuildingsIndex.filter((b) => b.buildingId !== unifiedBimPack!.buildingId)
+            : globalBuildingsIndex;
+
+          if (PolygonLayer && visibleLandmarks.length > 0) {
+            built.push(new PolygonLayer({
+              id: 'global-city-landmark-buildings',
+              data: visibleLandmarks,
+              getPolygon: (d: GlobalBuildingIndexEntry) => d.footprint,
+              extruded: true,
+              wireframe: false,
+              filled: true,
+              stroked: true,
+              opacity: hasActiveBimSlice ? 0.55 : 0.92,
+              material: { ambient: 0.54, diffuse: 0.64, shininess: 18, specularColor: [248, 244, 236] },
+              getElevation: (d: GlobalBuildingIndexEntry) => d.heightMeters,
+              getFillColor: (d: GlobalBuildingIndexEntry) => {
+                const isSel = d.buildingId === selectedBimBuildingId;
+                if (isSel) return [214, 58, 22, 242];
+                const t = Math.max(0, Math.min(1, (d.heightMeters - 180) / 360));
+                if (isNight) return [Math.round(78 + 46 * t), Math.round(96 + 52 * t), Math.round(126 + 58 * t), 238];
+                return [Math.round(218 - 44 * t), Math.round(212 - 38 * t), Math.round(198 - 28 * t), 245];
+              },
+              getLineColor: (d: GlobalBuildingIndexEntry) =>
+                d.buildingId === selectedBimBuildingId ? [185, 56, 21, 255] : isNight ? [203, 213, 225, 220] : [45, 42, 38, 225],
+              lineWidthUnits: 'pixels',
+              getLineWidth: 1.5,
+              pickable: true,
+              autoHighlight: true,
+              highlightColor: [225, 84, 34, 215],
+              onClick: (info: { object?: GlobalBuildingIndexEntry }) => {
+                if (info.object) onSelectBimBuilding?.(info.object.buildingId);
+              },
+              updateTriggers: { getFillColor: [isNight, selectedBimBuildingId] },
+            }));
+          }
+
+          if (PathLayer && visibleLandmarks.length > 0) {
+            const rings = visibleLandmarks.flatMap((b) => {
+              const collar = scaleFootprintAroundCenter(b.footprint, b.lon, b.lat, 1.18);
+              return [
+                { entry: b, path: b.footprint.map(([lon, lat]) => [lon, lat, b.heightMeters + 4]), roof: true },
+                { entry: b, path: collar.map(([lon, lat]) => [lon, lat, 3.5]), roof: false },
+              ];
+            });
+            built.push(new PathLayer({
+              id: 'global-city-landmark-rings',
+              data: rings,
+              getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+              getWidth: (d: { roof: boolean }) => (d.roof ? 3.5 : 2.6),
+              widthUnits: 'pixels',
+              getColor: (d: { roof: boolean }) => (d.roof ? [180, 83, 9, 245] : [14, 116, 144, 225]),
+              parameters: { depthCompare: 'always', depthWriteEnabled: false },
+              pickable: true,
+              onClick: (info: { object?: { entry: GlobalBuildingIndexEntry } }) => {
+                if (info.object) onSelectBimBuilding?.(info.object.entry.buildingId);
+              },
+            }));
+          }
+
+          if (ScatterplotLayer && visibleLandmarks.length > 0) {
+            built.push(new ScatterplotLayer({
+              id: 'global-city-landmark-beacons',
+              data: visibleLandmarks,
+              getPosition: (b: GlobalBuildingIndexEntry) => [b.lon, b.lat, b.heightMeters + 10],
+              radiusUnits: 'pixels',
+              getRadius: 9,
+              getFillColor: [180, 83, 9, 245],
+              stroked: true,
+              getLineColor: [247, 245, 240, 255],
+              lineWidthUnits: 'pixels',
+              getLineWidth: 2,
+              parameters: { depthCompare: 'always', depthWriteEnabled: false },
+              pickable: true,
+              onClick: (info: { object?: GlobalBuildingIndexEntry }) => {
+                if (info.object) onSelectBimBuilding?.(info.object.buildingId);
+              },
+            }));
+          }
+        }
+      }
+
+      if (isFallback195) {
+        const fbCoord = FALLBACK_COUNTRY_SAMPLE_COORDS[fallbackCountryIso2] ?? FALLBACK_COUNTRY_SAMPLE_COORDS.DE!;
+        const nearestHub = getGlobalRegionDescriptor(fallbackNearestHubId) ?? GLOBAL_FLAGSHIP_REGIONS[0]!;
+        if (PathLayer) {
+          built.push(new PathLayer({
+            id: 'global-195-bridge-link',
+            data: [{
+              path: [
+                [fbCoord.lon, fbCoord.lat, 0],
+                [(fbCoord.lon + nearestHub.center.lon) / 2, (fbCoord.lat + nearestHub.center.lat) / 2 + 2.2, 0],
+                [nearestHub.center.lon, nearestHub.center.lat, 0],
+              ],
+            }],
+            getPath: (d: { path: [number, number, number][] }) => d.path,
+            getWidth: 2.6,
+            widthUnits: 'pixels',
+            getColor: [185, 56, 21, 235],
+            pickable: false,
+          }));
+        }
+        if (ScatterplotLayer) {
+          built.push(new ScatterplotLayer({
+            id: 'global-195-flagship-hubs',
+            data: GLOBAL_FLAGSHIP_REGIONS,
+            getPosition: (r: { center: { lon: number; lat: number } }) => [r.center.lon, r.center.lat, 0],
+            radiusUnits: 'pixels',
+            getRadius: (r: { regionId: string }) => (r.regionId === fallbackNearestHubId ? 11 : 7.5),
+            getFillColor: (r: { regionId: string }) => (r.regionId === fallbackNearestHubId ? [185, 56, 21, 250] : [29, 78, 216, 235]),
+            stroked: true,
+            getLineColor: [247, 245, 240, 255],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2,
+            pickable: true,
+            onClick: (info: { object?: { regionId: GlobalFlagshipRegionId } }) => {
+              if (info.object) onSelectRegion?.(info.object.regionId);
+            },
+          }));
+          built.push(new ScatterplotLayer({
+            id: 'global-195-target-pin',
+            data: [{ lon: fbCoord.lon, lat: fbCoord.lat, city: fbCoord.city, iso2: fallbackCountryIso2 }],
+            getPosition: (d: { lon: number; lat: number }) => [d.lon, d.lat, 0],
+            radiusUnits: 'pixels',
+            getRadius: 10,
+            getFillColor: [8, 145, 178, 250],
+            stroked: true,
+            getLineColor: [247, 245, 240, 255],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2.2,
+            pickable: true,
+          }));
+        }
       }
     }
 
-    // 2. L-0.5 Japan Archipelago Trunk Lines & Regional Hubs (persists softly beneath Tokyo!)
-    if (lMinus05Data && PathLayer) {
+    // 2. L-0.5 Japan Archipelago Trunk Lines & Regional Hubs (Tokyo ONLY; persists softly beneath Tokyo!)
+    if (isTokyoRegion && lMinus05Data && PathLayer) {
       built.push(new PathLayer({
         id: 'bridge-l-05-expressways',
         data: lMinus05Data.expressways,
@@ -1060,7 +1432,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         },
       }));
     }
-    if (activeBand === 'L-0.5' && lMinus05Data && ScatterplotLayer) {
+    if (isTokyoRegion && activeBand === 'L-0.5' && lMinus05Data && ScatterplotLayer) {
       built.push(new ScatterplotLayer({
         id: 'bridge-l-05-anchors',
         data: lMinus05Data.regionalAnchors,
@@ -1080,7 +1452,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     }
 
     // 3. Persistent L-1 Tokyo City Corridors (zoning + roads + rails; softly kept beneath L-2..L-3)
-    if (l1Data && activeBand !== 'L-0.5') {
+    if (isTokyoRegion && l1Data && activeBand !== 'L-0.5') {
       if (PolygonLayer) {
         built.push(new PolygonLayer({
           id: 'sub-earth-l1-zoning',
@@ -1144,7 +1516,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     }
 
     // 4. Optional rain/wind atmospheric wash overlay when Weather toggle is ON
-    if (isShowDynamic && overlays.weather && rainScenarioActive && PolygonLayer) {
+    if (isTokyoRegion && isShowDynamic && overlays.weather && rainScenarioActive && PolygonLayer) {
       built.push(new PolygonLayer({
         id: 'dynamic-weather-rain-tint',
         data: [{ polygon: [[139.735, 35.655], [139.798, 35.655], [139.798, 35.708], [139.735, 35.708], [139.735, 35.655]] }],
@@ -1160,7 +1532,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     }
 
     // 5. L-1.5..L-2.5 Human Flow k>=15 Anonymized 250m Mesh (Polygon + rising columns)
-    if (isShowDynamic && overlays.humanFlow && flowMeshes.length > 0 && activeBand !== 'L-0.5') {
+    if (isTokyoRegion && isShowDynamic && overlays.humanFlow && flowMeshes.length > 0 && activeBand !== 'L-0.5') {
       const flowAlpha = activeBand === 'L-1.5' ? 1 : activeBand === 'L-2' ? 0.55 : 0.28;
       if (PolygonLayer) {
         built.push(new PolygonLayer({
@@ -1217,7 +1589,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     }
 
     // 6. Traffic Volume Color-Coded Road Links
-    if (isShowDynamic && overlays.traffic && trafficLinks.length > 0 && PathLayer && activeBand !== 'L-0.5') {
+    if (isTokyoRegion && isShowDynamic && overlays.traffic && trafficLinks.length > 0 && PathLayer && activeBand !== 'L-0.5') {
       const roadAlpha = activeBand === 'L-1.5' ? 0.8 : 1;
       built.push(new PathLayer({
         id: 'dynamic-traffic-links',
@@ -1249,7 +1621,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
 
     // 7. Smooth Rising L-2 / L-3 Extruded 3D PLATEAU Buildings (elevationScale: 0 -> 1!)
     // When a BIM building is selected at L-2.5..L-3, exclude its opaque box so stacked 3D storey slices shine cleanly.
-    if (l2Data && PolygonLayer && wBuildings > 0.02 && activeBand !== 'L-0.5') {
+    if (isTokyoRegion && l2Data && PolygonLayer && wBuildings > 0.02 && activeBand !== 'L-0.5') {
       const hasActiveBimSlice = bimControlBarVisible && Boolean(activeBimPack);
       const filteredBuildings = hasActiveBimSlice
         ? l2Data.buildings.filter((b) => b.rid !== activeBimPack!.phase4BuildingRid)
@@ -1298,7 +1670,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
 
     // 7b. L-2 / Unselected BIM-Ready Landmark Rings (Sumi & Washi land-price / PML indicators; 0 pack fetch at L-2!)
     if (
-      buildingsIndex
+      isTokyoRegion
+      && buildingsIndex
       && (activeBand === 'L-2' || ((activeBand === 'L-2.5' || activeBand === 'L-3') && !selectedBimBuildingId))
     ) {
       const idxEntries = buildingsIndex.buildings;
@@ -1360,9 +1733,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }
     }
 
-    // 7c. Selected Single-Building 3D Storey BIM Slice & Underground B4-B1 Cutaway + MEP Equipment (L-2.5..L-3)
-    if (bimControlBarVisible && activeBimPack) {
-      const visibleStoreys = filterBimStoreysBySlice(activeBimPack.bimStoreys, bimStoreyFilter);
+    // 7c. Selected Single-Building 3D Storey BIM Slice & Underground B4-B1 Cutaway + MEP Equipment (ALL 6 Cities!)
+    if (bimControlBarVisible && unifiedBimPack) {
+      const visibleStoreys = filterBimStoreysBySlice(unifiedBimPack.bimStoreys, bimStoreyFilter);
       const underStorey = visibleStoreys.find((s) => s.tierKind === 'underground');
       const aboveStoreys = visibleStoreys.filter((s) => s.tierKind !== 'underground');
 
@@ -1398,8 +1771,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       // Subsurface B4-B1 stepped slabs (drawn cleanly beneath ground plane with cyan floor outlines!)
       if (underStorey && PolygonLayer) {
         const isHotUnder = highlightedBimTiers.has('underground');
-        const fpUnder = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, 1.1);
-        const levels = 4;
+        const fpUnder = scaleFootprintAroundCenter(unifiedBimPack.footprint, unifiedBimPack.lon, unifiedBimPack.lat, 1.1);
+        const levels = Math.max(2, Math.min(5, unifiedBimPack.floorsBelowGround || 4));
         const totalDepth = Math.abs(underStorey.elevationMaxM - underStorey.elevationMinM);
         const stepH = totalDepth / levels;
         const basementSlabs = Array.from({ length: levels }, (_, idx) => {
@@ -1428,7 +1801,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           getLineWidth: 2,
           parameters: { depthCompare: 'always', depthWriteEnabled: false },
           pickable: true,
-          onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
+          onClick: () => onSelectBimBuilding?.(unifiedBimPack.buildingId),
           updateTriggers: { getFillColor: [isHotUnder, isNight], getLineColor: [isHotUnder] },
         }));
 
@@ -1459,22 +1832,22 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         const ribPaths: Array<{ path: [number, number, number][]; highlighted: boolean }> = [];
         for (const sl of aboveStoreys) {
           const isHot = highlightedBimTiers.has(sl.tierKind);
-          const fp = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, tierScale(sl.tierKind));
+          const fp = scaleFootprintAroundCenter(unifiedBimPack.footprint, unifiedBimPack.lon, unifiedBimPack.lat, tierScale(sl.tierKind));
           const span = Math.max(2, sl.elevationMaxM - sl.elevationMinM);
           if (sl.tierKind === 'office-tower' && span > 36) {
-            const subBands = Math.max(4, Math.round(span / 22));
+            const subBands = Math.max(4, Math.min(10, Math.round(span / 32)));
             const bandH = span / subBands;
             for (let i = 0; i < subBands; i += 1) {
               const zb = sl.elevationMinM + i * bandH;
               aboveItems.push({
                 slice: sl,
                 polygon: fp.map(([lon, lat]) => [lon, lat, zb]),
-                elevation: Math.max(3, bandH - 2.0),
+                elevation: Math.max(3, bandH - 2.2),
                 highlighted: isHot,
                 subIdx: i,
               });
               ribPaths.push({
-                path: fp.map(([lon, lat]) => [lon, lat, zb + bandH - 2.0]),
+                path: fp.map(([lon, lat]) => [lon, lat, zb + bandH - 2.2]),
                 highlighted: isHot,
               });
             }
@@ -1507,10 +1880,10 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           lineWidthUnits: 'pixels',
           getLineWidth: 1.7,
           pickable: true,
-          onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
+          onClick: () => onSelectBimBuilding?.(unifiedBimPack.buildingId),
           updateTriggers: {
-            getFillColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, activeBimPack.buildingId],
-            getLineColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, activeBimPack.buildingId],
+            getFillColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, unifiedBimPack.buildingId],
+            getLineColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, unifiedBimPack.buildingId],
           },
         }));
 
@@ -1527,10 +1900,10 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         }
       }
 
-      // Observed PLATEAU outer envelope solid Sumi wireframe (distinguishes observed shell vs hypothesis BIM!)
+      // Observed PLATEAU/Overture outer envelope solid Sumi wireframe (distinguishes observed shell vs hypothesis BIM!)
       if (PathLayer) {
-        const fpObs = activeBimPack.footprint;
-        const hObs = activeBimPack.plateauHeightMeters;
+        const fpObs = unifiedBimPack.footprint;
+        const hObs = unifiedBimPack.envelopeHeightMeters;
         const envPaths: Array<{ path: [number, number, number][] }> = [
           { path: fpObs.map(([lon, lat]) => [lon, lat, 0.5]) },
           { path: fpObs.map(([lon, lat]) => [lon, lat, hObs]) },
@@ -1565,9 +1938,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             diskResolution: 8,
             radius: 3.4,
             extruded: true,
-            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
-            getElevation: (d: BimMepPlacement) => d.heightM,
-            getFillColor: (d: BimMepPlacement) => {
+            getPosition: (d: UnifiedBimMepPlacement) => [d.lon, d.lat, d.zBaseM],
+            getElevation: (d: UnifiedBimMepPlacement) => d.heightM,
+            getFillColor: (d: UnifiedBimMepPlacement) => {
               const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
               return hot ? [220, 38, 38, 250] : [d.color[0], d.color[1], d.color[2], 242];
             },
@@ -1577,7 +1950,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             getLineWidth: 1.2,
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: true,
-            onClick: (info: { object?: BimMepPlacement }) => {
+            onClick: (info: { object?: UnifiedBimMepPlacement }) => {
               if (info.object) onSelectBimMepAsset?.(info.object.asset);
             },
           }));
@@ -1590,9 +1963,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             diskResolution: 8,
             radius: 3.2,
             extruded: true,
-            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
-            getElevation: (d: BimMepPlacement) => d.heightM,
-            getFillColor: (d: BimMepPlacement) => {
+            getPosition: (d: UnifiedBimMepPlacement) => [d.lon, d.lat, d.zBaseM],
+            getElevation: (d: UnifiedBimMepPlacement) => d.heightM,
+            getFillColor: (d: UnifiedBimMepPlacement) => {
               const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
               return hot ? [220, 38, 38, 232] : [d.color[0], d.color[1], d.color[2], 222];
             },
@@ -1601,7 +1974,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             lineWidthUnits: 'pixels',
             getLineWidth: 1.2,
             pickable: true,
-            onClick: (info: { object?: BimMepPlacement }) => {
+            onClick: (info: { object?: UnifiedBimMepPlacement }) => {
               if (info.object) onSelectBimMepAsset?.(info.object.asset);
             },
           }));
@@ -1633,10 +2006,10 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           built.push(new ScatterplotLayer({
             id: 'bim-mep-beacons',
             data: bimMepPlacements,
-            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM + d.heightM + 2],
+            getPosition: (d: UnifiedBimMepPlacement) => [d.lon, d.lat, d.zBaseM + d.heightM + 2],
             radiusUnits: 'pixels',
-            getRadius: (d: BimMepPlacement) => (d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category) ? 9.5 : 6.5),
-            getFillColor: (d: BimMepPlacement) => {
+            getRadius: (d: UnifiedBimMepPlacement) => (d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category) ? 9.5 : 6.5),
+            getFillColor: (d: UnifiedBimMepPlacement) => {
               const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
               return hot ? [220, 38, 38, 255] : [d.color[0], d.color[1], d.color[2], 255];
             },
@@ -1646,7 +2019,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             getLineWidth: 2,
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: true,
-            onClick: (info: { object?: BimMepPlacement }) => {
+            onClick: (info: { object?: UnifiedBimMepPlacement }) => {
               if (info.object) onSelectBimMepAsset?.(info.object.asset);
             },
           }));
@@ -1654,8 +2027,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }
     }
 
-    // 8. Underground Passages (Yaechika / Marunouchi / Gyoko / Otemachi / Gransta) dashed subsurface links
-    if (isShowDynamic && overlays.underground && undergroundPassages.length > 0 && wUnderground > 0.05 && PathLayer) {
+    // 8. Underground Passages (Yaechika / Marunouchi / Gyoko / Otemachi / Gransta — Tokyo ONLY)
+    if (isTokyoRegion && isShowDynamic && overlays.underground && undergroundPassages.length > 0 && wUnderground > 0.05 && PathLayer) {
       const ugSegments = undergroundPassages.flatMap((ug) => {
         const hot = highlightedUndergrounds.has(ug.rid) || rainScenarioActive || ug.rid === selectedRid;
         return buildDashedPolylineSegments(ug.coords, 8, hot ? 34 : 26, 16).map((seg) => ({
@@ -1690,8 +2063,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }));
     }
 
-    // 9. Events Venue Markers & Attendance Rings
-    if (isShowDynamic && overlays.events && urbanEvents.length > 0 && activeBand !== 'L-0.5') {
+    // 9. Events Venue Markers & Attendance Rings (Tokyo ONLY)
+    if (isTokyoRegion && isShowDynamic && overlays.events && urbanEvents.length > 0 && activeBand !== 'L-0.5') {
       if (PathLayer) {
         const evRings = urbanEvents.map((ev) => ({
           ev,
@@ -1732,8 +2105,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }
     }
 
-    // 10. L-3 Street 3D Objects (construction sites, street-view poses, cranes)
-    if (l3Data && wStreet > 0.05 && activeBand !== 'L-0.5') {
+    // 10. L-3 Street 3D Objects (construction sites, street-view poses, cranes — Tokyo ONLY)
+    if (isTokyoRegion && l3Data && wStreet > 0.05 && activeBand !== 'L-0.5') {
       const constructionSites = l3Data.objects.filter((o) => o.kotobaType === ':kensetsu/ConstructionSite');
       const signs = l3Data.objects.filter((o) => o.kotobaType === ':geo/TrafficSign');
       const signals = l3Data.objects.filter((o) => o.kotobaType === ':geo/TrafficSignal');
@@ -1833,8 +2206,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }
     }
 
-    // 11. Dynamic Mobility Vehicles (Observed Transit + PII-redacted CV Hypothesis dashed ring)
-    if (isShowDynamic && overlays.vehicles && vehicles.length > 0 && activeBand !== 'L-0.5') {
+    // 11. Dynamic Mobility Vehicles (Observed Transit + PII-redacted CV Hypothesis dashed ring — Tokyo ONLY)
+    if (isTokyoRegion && isShowDynamic && overlays.vehicles && vehicles.length > 0 && activeBand !== 'L-0.5') {
       const obsVehicles = vehicles.filter((v) => v.epistemicStatus === 'observed');
       const hypVehicles = vehicles.filter((v) => v.epistemicStatus === 'hypothesis');
 
@@ -1953,7 +2326,19 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   }, [
     DeckGLComponent,
     layersModule,
+    isTokyoRegion,
+    isIntlCity,
+    isFallback195,
+    activeRegionId,
+    activeRegionUi,
+    fallbackCountryIso2,
+    fallbackNearestHubId,
     japanGeoFeatures,
+    worldGeoFeatures,
+    intlCityGridPaths,
+    intlCityGroundPlate,
+    intlContextBlocks,
+    globalBuildingsIndex,
     activeBand,
     lMinus05Data,
     l1Data,
@@ -1988,9 +2373,11 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     liveBlend.log10Km,
     isShowDynamic,
     onSelectObject,
+    onSelectRegion,
     buildingsIndex,
     selectedBimBuildingId,
     activeBimPack,
+    unifiedBimPack,
     bimControlBarVisible,
     bimStoreyFilter,
     bimShowMep,
@@ -2038,12 +2425,25 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
               bearing: Number(vs.bearing ?? -18),
             });
           }}
-          controller={{ doubleClickZoom: true, minZoom: 4.5, maxZoom: 19.5, maxPitch: 72 }}
+          controller={{ doubleClickZoom: true, minZoom: isFallback195 ? 2.0 : 4.5, maxZoom: 19.5, maxPitch: 72 }}
           layers={deckLayers}
           getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
             const obj = info.object;
             if (!obj) return null;
             const lid = info.layer?.id ?? '';
+            if (lid === 'global-city-landmark-buildings' || lid === 'global-city-landmark-beacons' || lid === 'global-city-landmark-rings') {
+              const entry = (obj.entry ?? obj) as GlobalBuildingIndexEntry;
+              return {
+                text: `${entry.nameEn} · ${entry.heightMeters}m (${entry.floorsAboveGround}F) · LEI ${entry.ownerLei} · Click for 3D BIM`,
+              };
+            }
+            if (lid === 'global-195-flagship-hubs') {
+              const r = obj as { cityNameEn?: string; regionId?: string };
+              return { text: `${String(r.cityNameEn ?? '')} (${String(r.regionId ?? '')}) · Click to open 3D BIM hub` };
+            }
+            if (lid === 'global-195-target-pin') {
+              return { text: `${String(obj.city ?? '')} (${String(obj.iso2 ?? '')}) · 195-Country Universal Bridge` };
+            }
             if (lid === 'sub-earth-plateau-buildings') {
               return { text: `${String(obj.nameJa ?? '')} · ${String(obj.heightMeters ?? '')}m (${String(obj.zoningCode ?? '')})` };
             }
@@ -2057,13 +2457,13 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             }
             if (lid === 'bim-above-ground-slabs' || lid === 'bim-underground-slabs') {
               const sl = obj.slice as BuildingStoreySlice | undefined;
-              const tip = sl ? BIM_TIER_BILINGUAL_TOOLTIPS[sl.tierKind]?.ja : '';
-              return sl ? { text: `${sl.labelJa} (${sl.elevationMinM}m〜${sl.elevationMaxM}m) · ${tip} · ◎ HYPOTHESIS` } : null;
+              const tip = sl ? (isTokyoRegion ? BIM_TIER_BILINGUAL_TOOLTIPS[sl.tierKind]?.ja : BIM_TIER_BILINGUAL_TOOLTIPS[sl.tierKind]?.en) : '';
+              return sl ? { text: `${isTokyoRegion ? sl.labelJa : sl.labelEn} (${sl.elevationMinM}m–${sl.elevationMaxM}m) · ${tip} · ◎ HYPOTHESIS` } : null;
             }
             if (lid === 'bim-mep-columns' || lid === 'bim-mep-underground-columns' || lid === 'bim-mep-beacons') {
-              const p = obj as unknown as BimMepPlacement;
+              const p = obj as unknown as UnifiedBimMepPlacement;
               return p?.asset
-                ? { text: `${p.asset.labelJa} · UNSPSC ${p.asset.unspscCode} · ${p.asset.floorLocation}${p.asset.inspectionOverdue ? ' [12条点検超過!]' : ''}` }
+                ? { text: `${p.asset.labelPrimary} · UNSPSC ${p.asset.unspscCode} · ${p.asset.floorLocation}${p.asset.inspectionOverdue ? ' [OVERDUE!]' : ''}` }
                 : null;
             }
             if (lid === 'dynamic-human-flow-mesh' || lid === 'dynamic-human-flow-columns') {
@@ -2103,11 +2503,11 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         <div className="yv-earth-status-pill">Initializing persistent Sub-Earth 3D MapView…</div>
       )}
 
-      {/* Compact Sumi & Washi BIM Storey & Layer Control Bar (ONLY shown when a BIM building is selected at L-2.5..L-3!) */}
-      {bimControlBarVisible && selectedBimBuildingId ? (
+      {/* Compact Sumi & Washi BIM Storey & Layer Control Bar (Works for ALL 6 flagship cities at L-2.5..L-3!) */}
+      {bimControlBarVisible && selectedBimBuildingId && activeFlagshipDesc ? (
         <div className="yv-bim-control-bar" data-testid="bim-control-bar" role="toolbar" aria-label="Single-building BIM storey and MEP controls">
           <div className="yv-bim-control-row">
-            {(['marunouchi-building', 'jp-tower-kitte', 'grantokyo-north-tower'] as const).map((bId) => {
+            {activeFlagshipDesc.buildingIds.map((bId) => {
               const active = selectedBimBuildingId === bId;
               return (
                 <button
@@ -2118,7 +2518,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
                   className={active ? 'yv-bim-pill-btn yv-bim-pill-btn-active' : 'yv-bim-pill-btn'}
                   onClick={() => onSelectBimBuilding?.(bId)}
                 >
-                  {PILOT_BUILDING_SHORT_LABELS[bId]}
+                  {GLOBAL_BUILDING_SHORT_LABELS[bId]}
                 </button>
               );
             })}
@@ -2140,7 +2540,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             >
               設備 MEP
             </button>
-            <span className="yv-bim-epistemic-pill" title="Observed PLATEAU outer envelope vs photo-reconstructed hypothesis interior BIM">
+            <span className="yv-bim-epistemic-pill" title="Observed outer envelope vs photo-reconstructed hypothesis interior BIM">
               ◎ HYPOTHESIS (写真再構成)
             </span>
           </div>
@@ -2164,8 +2564,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         </div>
       ) : null}
 
-      {/* L-3 Street Pose Selector bar (hidden while a BIM building is selected to keep top-left clean) */}
-      {activeBand === 'L-3' && streetViewScenes.length > 0 && !bimControlBarVisible ? (
+      {/* L-3 Street Pose Selector bar (Tokyo only; hidden while a BIM building is selected) */}
+      {isTokyoRegion && activeBand === 'L-3' && streetViewScenes.length > 0 && !bimControlBarVisible ? (
         <div className="yv-street-pose-bar yv-street-pose-bar-dynamic" data-testid="street-pose-selector" role="toolbar" aria-label="Street camera poses">
           {streetViewScenes.map((scene) => {
             const slug = ridSlug(scene.rid);
@@ -2185,49 +2585,70 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         </div>
       ) : null}
 
-      {/* Top-left Legend / Verification Card (clears overlay bar & hidden when Vertex panel is open) */}
+      {/* Top-left Legend / Verification Card (clears city/weather/BIM bars & hidden when Vertex panel is open) */}
       {!vertexOpen ? (
         <div
           className={
             bimControlBarVisible
               ? 'yv-sub-earth-legend yv-sub-earth-legend-bim'
-              : activeBand === 'L-3'
+              : isTokyoRegion && activeBand === 'L-3'
                 ? 'yv-sub-earth-legend yv-sub-earth-legend-street'
-                : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5'
+                : (isTokyoRegion ? (activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5') : true)
                   ? 'yv-sub-earth-legend yv-sub-earth-legend-dynamic'
                   : 'yv-sub-earth-legend'
           }
           data-testid="sub-earth-legend"
         >
           <strong>
-            {activeBand === 'L-0.5'
-              ? 'L-0.5 Japan Archipelago · 新幹線・高速幹線 (persistent MapView)'
-              : activeBand === 'L-1'
-                ? 'L-1 Tokyo Metro Corridors · 丸の内・大手町・八重洲'
-                : activeBand === 'L-1.5'
-                  ? 'L-1.5 Central Tokyo · k≥15 匿名人流・催事・3D立ち上がり'
-                  : activeBand === 'L-2'
-                    ? 'L-2 PLATEAU 3D Buildings (32 bldgs · continuous backdrop)'
-                    : activeBand === 'L-2.5'
-                      ? 'L-2.5 Tokyo Block · 地下街（ヤエチカ等）・道路交通量'
-                      : 'L-3 Street 3D · 車両（PII非保持 / ◎ HYPOTHESIS）・工事帯'}
+            {isFallback195
+              ? `195 Nations Universal Bridge · ISO 19650 / IFC 4.3 / GLEIF LEI`
+              : isIntlCity
+                ? `${activeBand} ${activeRegionUi.cityNameEn} (${activeRegionUi.jurisdiction}) · ${activeRegionUi.carbonCodeShort}`
+                : activeBand === 'L-0.5'
+                  ? 'L-0.5 Japan Archipelago · 新幹線・高速幹線 (persistent MapView)'
+                  : activeBand === 'L-1'
+                    ? 'L-1 Tokyo Metro Corridors · 丸の内・大手町・八重洲'
+                    : activeBand === 'L-1.5'
+                      ? 'L-1.5 Central Tokyo · k≥15 匿名人流・催事・3D立ち上がり'
+                      : activeBand === 'L-2'
+                        ? 'L-2 PLATEAU 3D Buildings (32 bldgs · continuous backdrop)'
+                        : activeBand === 'L-2.5'
+                          ? 'L-2.5 Tokyo Block · 地下街（ヤエチカ等）・道路交通量'
+                          : 'L-3 Street 3D · 車両（PII非保持 / ◎ HYPOTHESIS）・工事帯'}
           </strong>
           <div className="yv-sub-earth-badges">
             <span className="yv-sub-earth-ok" data-testid="sub-earth-sha256-badge">
-              {verifiedTileIds.length > 0 ? '2-pin SHA-256 ✓' : status === 'error' ? 'SHA-256 ERR' : 'verifying…'}
+              {verifiedTileIds.length > 0 || !isTokyoRegion ? '2-pin SHA-256 ✓' : status === 'error' ? 'SHA-256 ERR' : 'verifying…'}
             </span>
             <span className="yv-sub-earth-ok" data-testid="sub-earth-pii-badge">
-              {activeBand === 'L-1.5' || activeBand === 'L-2.5'
-                ? 'k≥15 匿名集計・個人追跡なし'
-                : activeBand === 'L-3' || piiGateBadgeStatus === 'redacted-verified'
-                  ? 'PII Gate: ナンバー非保持 ✓'
-                  : '0 external hosts'}
+              {isFallback195
+                ? '0 flagship packs loaded · 195 UN states'
+                : isIntlCity
+                  ? 'Single-region lazy · 5 cities 0 B · 0 external hosts'
+                  : activeBand === 'L-1.5' || activeBand === 'L-2.5'
+                    ? 'k≥15 匿名集計・個人追跡なし'
+                    : activeBand === 'L-3' || piiGateBadgeStatus === 'redacted-verified'
+                      ? 'PII Gate: ナンバー非保持 ✓'
+                      : '0 external hosts'}
             </span>
             <span className="yv-sub-earth-mono">
-              {`pitch ${Math.round(viewState.pitch)}° · 3D ${Math.round(liveBlend.buildingElevationScale * 100)}%`}
+              {`pitch ${Math.round(viewState.pitch)}° · 3D ${Math.round((isIntlCity ? 1 : liveBlend.buildingElevationScale) * 100)}%`}
             </span>
           </div>
-          {activeBand === 'L-1.5' ? (
+          {isIntlCity ? (
+            <div className="yv-sub-earth-swatch-row">
+              <span><i style={{ background: '#0c6682' }} />地下 B4–B1</span>
+              <span><i style={{ background: '#b0622a' }} />低層ポディウム</span>
+              <span><i style={{ background: '#5c708a' }} />高層ガラスオフィス</span>
+              <span><i style={{ background: '#b45309' }} />BIM 対象棟</span>
+            </div>
+          ) : isFallback195 ? (
+            <div className="yv-sub-earth-swatch-row">
+              <span><i style={{ background: '#0891b2' }} />対象国/都市</span>
+              <span><i style={{ background: '#b93815' }} />最寄り Flagship Hub</span>
+              <span><i style={{ background: '#1d4ed8' }} />世界6大拠点 (18 BIM)</span>
+            </div>
+          ) : activeBand === 'L-1.5' ? (
             <div className="yv-sub-earth-swatch-row">
               <span><i style={{ background: rainScenarioActive ? '#0891b2' : '#d97706' }} />250m 匿名人流</span>
               <span><i style={{ background: '#7c3aed' }} />催事会場</span>
@@ -2254,3 +2675,5 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     </div>
   );
 }
+
+export const SubEarthTokyoScene = GlobalSubEarthScene;

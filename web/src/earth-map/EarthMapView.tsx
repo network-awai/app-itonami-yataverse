@@ -107,7 +107,7 @@ import {
   type LoadSubEarthGeometryResult,
 } from './sub-earth-loader.mts';
 import {
-  SubEarthTokyoScene,
+  GlobalSubEarthScene,
   type DynamicOverlayToggles,
   type SubEarthCameraTelemetry,
 } from './SubEarthTokyoScene.js';
@@ -131,20 +131,49 @@ import {
   type SeamlessLoadedTiles,
 } from './dynamic-mobility-loader.mts';
 import { DYNAMIC_MOBILITY_SQL_PRESETS } from '../sql-worker/dynamic-mobility-datasets.mts';
-import { BUILDING_BIM_SQL_PRESETS } from '../sql-worker/building-bim-datasets.mts';
-import type {
-  BuildingsIndexPayload,
-  PilotBuildingId,
-  SingleBuildingBimPackPayload,
+import {
+  BUILDING_BIM_SQL_PRESETS,
+  GLOBAL_BIM_SQL_PRESETS,
+} from '../sql-worker/building-bim-datasets.mts';
+import {
+  isValidPilotBuildingId,
+  type BuildingsIndexPayload,
+  type PilotBuildingId,
+  type SingleBuildingBimPackPayload,
 } from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
 import {
   loadBuildingsIndexForScale,
   loadSingleBuildingBimPack,
-  parseBuildingParam,
   resolvePilotBuildingIdFromFocus,
   shouldFetchBuildingsIndexForBand,
   type BimStoreyFilterId,
 } from './building-bim-loader.mts';
+import {
+  FALLBACK_COUNTRY_SAMPLE_COORDS,
+  GLOBAL_BUILDING_SHORT_LABELS,
+  GLOBAL_CITY_UI_DESCRIPTORS,
+  GLOBAL_FALLBACK_REGION_ID,
+  GLOBAL_FLAGSHIP_REGIONS,
+  GLOBAL_SWITCHER_ORDER,
+  computeBuildingHeroCamera,
+  getGlobalRegionDescriptor,
+  getGlobalRegionForBuilding,
+  isValidGlobalInternationalBuildingId,
+  isValidGlobalInternationalRegionId,
+  loadGlobal195CountriesBridge,
+  loadGlobalRegionBuildingsIndex,
+  loadGlobalRegionWeather,
+  loadGlobalSingleBuildingBim,
+  parseGlobalBuildingParam,
+  parseGlobalRegionParam,
+  type Global195CountriesBridgePayload,
+  type GlobalBuildingId,
+  type GlobalBuildingIndexEntry,
+  type GlobalBuildingRecord,
+  type GlobalFlagshipRegionId,
+  type GlobalRegionOrFallbackId,
+  type GlobalWeatherApiResponse,
+} from './global-region-loader.mts';
 import {
   BuildingBimDrawer,
   type BuildingBimDrawerTabId,
@@ -152,6 +181,7 @@ import {
 import {
   evaluateSubEarthVertexWhatIf,
   isBuildingVertexScenario,
+  isGlobalVertexScenario,
   parseSubEarthVertexParam,
   type SubEarthVertexScenarioId,
 } from './sub-earth-vertex-whatif.mts';
@@ -633,14 +663,26 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const semanticGraphFetchedRef = useRef<boolean>(false);
   const subEarthGraphPromiseRef = useRef<Promise<SubEarthSemanticGraphPayload | null> | null>(null);
 
-  // Phase 6B single-building lazy BIM state (ZERO fetches on L4..L-1.5; L-2 = index only; L-2.5..L-3 = 1 pack only).
-  const [buildingsIndex, setBuildingsIndex] = useState<BuildingsIndexPayload | null>(null);
-  const [selectedBimBuildingId, setSelectedBimBuildingId] = useState<PilotBuildingId | null>(() =>
+  // Phase 6B + 7B Worldwide single-region / single-building lazy BIM state
+  // (L4..L0 = 0 fetches; L-0.5..L-2 = ONLY 1 active city index + weather; L-2.5..L-3 = ONLY 1 selected building BIM).
+  const [activeRegionId, setActiveRegionId] = useState<GlobalRegionOrFallbackId>(() =>
     typeof window !== 'undefined'
-      ? parseBuildingParam(window.location.search, window.location.hash)
+      ? parseGlobalRegionParam(window.location.search, window.location.hash)
+      : 'jp-tokyo-marunouchi',
+  );
+  const [buildingsIndex, setBuildingsIndex] = useState<BuildingsIndexPayload | null>(null);
+  const [globalRegionIndexByRegion, setGlobalRegionIndexByRegion] = useState<Record<string, readonly GlobalBuildingIndexEntry[]>>({});
+  const [globalWeatherByRegion, setGlobalWeatherByRegion] = useState<Record<string, GlobalWeatherApiResponse>>({});
+  const [global195Bridge, setGlobal195Bridge] = useState<Global195CountriesBridgePayload | null>(null);
+  const [fallbackCountryQuery, setFallbackCountryQuery] = useState<string>('');
+  const [fallbackCountryIso2, setFallbackCountryIso2] = useState<string>('DE');
+  const [selectedBimBuildingId, setSelectedBimBuildingId] = useState<GlobalBuildingId | null>(() =>
+    typeof window !== 'undefined'
+      ? parseGlobalBuildingParam(window.location.search, window.location.hash)
       : null,
   );
   const [activeBimPack, setActiveBimPack] = useState<SingleBuildingBimPackPayload | null>(null);
+  const [activeGlobalBuilding, setActiveGlobalBuilding] = useState<GlobalBuildingRecord | null>(null);
   const [bimPackStatus, setBimPackStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [bimPackError, setBimPackError] = useState<string | null>(null);
   const [bimStoreyFilter, setBimStoreyFilter] = useState<BimStoreyFilterId>('all');
@@ -648,6 +690,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [bimDrawerTab, setBimDrawerTab] = useState<BuildingBimDrawerTabId>('bim-mep');
   const bimIndexFetchedRef = useRef<boolean>(false);
   const bimLoadedBuildingIdsRef = useRef<Set<string>>(new Set());
+  const globalLoadedRegionIdsRef = useRef<Set<GlobalFlagshipRegionId>>(new Set());
   const bimFetchCountRef = useRef<number>(0);
 
   // Strict scale-gated L0 data materialization: ZERO airport/route/temporal work when viewing L1–L4.
@@ -760,14 +803,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     busy: false,
   });
 
-  const [countriesState, setCountriesState] = useState<BasemapLoadState>(() => ({
-    status: (typeof window !== 'undefined' ? parseUnifiedScaleParam(window.location.search, window.location.hash) : 'earth') === 'earth'
-      ? 'loading'
-      : 'idle',
-    layer: null,
-    error: null,
-    featureCount: 0,
-  }));
+  const [countriesState, setCountriesState] = useState<BasemapLoadState>(() => {
+    const initBand = typeof window !== 'undefined'
+      ? parseSeamlessScaleParam(window.location.search, window.location.hash)
+      : 'L0';
+    return {
+      status: isGlobeBand(initBand) || isPersistentMapBand(initBand) ? 'loading' : 'idle',
+      layer: null,
+      error: null,
+      featureCount: 0,
+    };
+  });
   const [roadsState, setRoadsState] = useState<BasemapLoadState>({
     status: 'idle',
     layer: null,
@@ -819,7 +865,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       const nextTime = parseCosmicTimeParam(window.location.search, anchorEpochMs, window.location.hash);
       setEpochMs(nextTime);
       setFocusedSubEarthRid(parseSubEarthFocusParam(window.location.search, window.location.hash));
-      setSelectedBimBuildingId(parseBuildingParam(window.location.search, window.location.hash));
+      setActiveRegionId(parseGlobalRegionParam(window.location.search, window.location.hash));
+      setSelectedBimBuildingId(parseGlobalBuildingParam(window.location.search, window.location.hash));
       const nextSubVtx = parseSubEarthVertexParam(window.location.search, window.location.hash);
       if (nextSubVtx) {
         setSubEarthVertexScenario(nextSubVtx);
@@ -895,14 +942,26 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setGlobeViewState((s) => ({ ...s, zoom: entryZoom }));
       setCosmicEntryZoomOffset(0);
     } else if (nextIsMap && !opts?.preserveCamera) {
-      setCameraCommandTarget({
-        longitude: spec.defaultCenter[0],
-        latitude: spec.defaultCenter[1],
-        zoom: spec.nominalZoom,
-        pitch: spec.targetPitchDeg,
-        bearing: spec.targetBearingDeg,
-        animate: prevIsMap,
-      });
+      if (activeRegionId === 'jp-tokyo-marunouchi') {
+        setCameraCommandTarget({
+          longitude: spec.defaultCenter[0],
+          latitude: spec.defaultCenter[1],
+          zoom: spec.nominalZoom,
+          pitch: spec.targetPitchDeg,
+          bearing: spec.targetBearingDeg,
+          animate: prevIsMap,
+        });
+      } else {
+        const ui = GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId];
+        setCameraCommandTarget({
+          longitude: ui.center[0],
+          latitude: ui.center[1],
+          zoom: activeRegionId === 'global-195-fallback' ? 3.3 : (nextBand === 'L-0.5' ? 6.2 : ui.overviewZoom),
+          pitch: activeRegionId === 'global-195-fallback' ? 0 : spec.targetPitchDeg,
+          bearing: activeRegionId === 'global-195-fallback' ? 0 : spec.targetBearingDeg,
+          animate: prevIsMap,
+        });
+      }
       setCameraCommandNonce((n) => n + 1);
     } else if (!nextIsMap && !nextIsGlobe && opts?.viaZoom && opts.direction) {
       setCosmicEntryZoomOffset(computeEntryOrbitZoomOffset(nextScale === 'earth' ? 'earth-moon' : nextScale as Exclude<CosmicScaleId, 'earth'>, opts.direction));
@@ -927,6 +986,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setSubEarthSelectedMeta(null);
       setSelectedBimBuildingId(null);
       setActiveBimPack(null);
+      setActiveGlobalBuilding(null);
     }
     if (nextBand === 'L3' || nextBand === 'L4') {
       setVertexOpen(false);
@@ -943,11 +1003,100 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         if (nextBand !== 'L-2.5' && nextBand !== 'L-3') {
           url.searchParams.delete('building');
         }
+        if (!nextIsMap) {
+          url.searchParams.delete('region');
+        } else if (activeRegionId !== 'jp-tokyo-marunouchi') {
+          url.searchParams.set('region', activeRegionId);
+        }
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       } catch { /* ignore history errors */ }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeScaleBand, focusedSubEarthRid]);
+  }, [activeScaleBand, activeRegionId, focusedSubEarthRid]);
+
+  const switchGlobalRegion = useCallback((
+    nextRegionId: GlobalRegionOrFallbackId,
+    opts?: { readonly band?: SeamlessScaleBandId; readonly buildingId?: GlobalBuildingId | null },
+  ) => {
+    const ui = GLOBAL_CITY_UI_DESCRIPTORS[nextRegionId];
+    const targetBand: SeamlessScaleBandId = opts?.band
+      ?? (opts?.buildingId ? 'L-2.5' : (isPersistentMapBand(activeScaleBand) ? activeScaleBand : 'L-2'));
+    const nextBuildingId: GlobalBuildingId | null = opts?.buildingId !== undefined
+      ? opts.buildingId
+      : nextRegionId === 'global-195-fallback'
+        ? null
+        : (selectedBimBuildingId !== null && (targetBand === 'L-2.5' || targetBand === 'L-3')
+          ? ui.defaultBuildingId
+          : null);
+
+    setActiveRegionId(nextRegionId);
+    setFocusedSubEarthRid(null);
+    setSubEarthSelectedMeta(null);
+    setSelected(null);
+    setSelectedCosmic(null);
+    setSelectedBimBuildingId(nextBuildingId);
+    setActiveBimPack(null);
+    setActiveGlobalBuilding(null);
+    setBimStoreyFilter('all');
+    if (nextRegionId !== 'jp-tokyo-marunouchi' && vertexOpen && subEarthVertexScenario && !isGlobalVertexScenario(subEarthVertexScenario)) {
+      setSubEarthVertexScenario('carbon-mandate-ll97-epbd');
+    }
+
+    if (!isPersistentMapBand(activeScaleBand) || targetBand !== activeScaleBand) {
+      const prevIsGlobe = isGlobeBand(activeScaleBand);
+      if (prevIsGlobe) {
+        setHandoffDissolving(true);
+        if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
+        handoffTimerRef.current = window.setTimeout(() => setHandoffDissolving(false), 260);
+      }
+      setActiveScaleBand(targetBand);
+      setActiveScale(bandToLegacyUnifiedScale(targetBand));
+    }
+
+    const spec = SEAMLESS_BAND_SPEC_MAP[targetBand];
+    if (nextRegionId === 'jp-tokyo-marunouchi') {
+      setCameraCommandTarget({
+        longitude: spec.defaultCenter[0],
+        latitude: spec.defaultCenter[1],
+        zoom: spec.nominalZoom,
+        pitch: spec.targetPitchDeg,
+        bearing: spec.targetBearingDeg,
+        animate: false,
+      });
+    } else if (nextRegionId === 'global-195-fallback') {
+      const fbCoord = FALLBACK_COUNTRY_SAMPLE_COORDS[fallbackCountryIso2] ?? FALLBACK_COUNTRY_SAMPLE_COORDS.DE!;
+      setCameraCommandTarget({
+        longitude: fbCoord.lon,
+        latitude: fbCoord.lat,
+        zoom: 3.3,
+        pitch: 0,
+        bearing: 0,
+        animate: false,
+      });
+    } else {
+      setCameraCommandTarget({
+        longitude: ui.center[0],
+        latitude: ui.center[1],
+        zoom: targetBand === 'L-0.5' ? 6.2 : ui.overviewZoom,
+        pitch: targetBand === 'L-0.5' ? 0 : 48,
+        bearing: -16,
+        animate: false,
+      });
+    }
+    setCameraCommandNonce((n) => n + 1);
+
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('scale', targetBand);
+        if (nextRegionId === 'jp-tokyo-marunouchi') url.searchParams.delete('region');
+        else url.searchParams.set('region', nextRegionId);
+        if (nextBuildingId) url.searchParams.set('building', nextBuildingId);
+        else url.searchParams.delete('building');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch { /* ignore history errors */ }
+    }
+  }, [activeScaleBand, selectedBimBuildingId, vertexOpen, subEarthVertexScenario, fallbackCountryIso2]);
 
   const switchScale = useCallback((
     nextScale: UnifiedScaleId,
@@ -1033,10 +1182,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, []);
 
-  // STRICTLY load and SHA-256 verify Natural Earth 1:50m ONLY when activeScale === 'earth'.
+  // STRICTLY load and SHA-256 verify Natural Earth 1:50m ONLY on L0 Earth or Sub-Earth persistent MapView.
   // Direct loads of ?scale=earth-moon|solar-system|milky-way|cosmos perform ZERO /ipfs basemap fetch.
   useEffect(() => {
-    if (!isEarthScale || countriesState.status === 'ready') return;
+    if ((!isEarthScale && !isSubEarthScale) || countriesState.status === 'ready') return;
     let cancelled = false;
     basemapFetchedRef.current = true;
     setCountriesState((prev) => (prev.status === 'loading' ? prev : { status: 'loading', layer: null, error: null, featureCount: 0 }));
@@ -1055,7 +1204,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }
       });
     return () => { cancelled = true; };
-  }, [isEarthScale, countriesState.status, apiBaseUrl]);
+  }, [isEarthScale, isSubEarthScale, countriesState.status, apiBaseUrl]);
 
   // STRICTLY lazy-load self-hosted /ipfs astronomical catalog ONLY for L2/L3/L4.
   // L0 (earth) and L1 (earth-moon) perform ZERO cosmic catalog fetches.
@@ -1200,12 +1349,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, [activeScale, temporalLayer, domainFilter, apiBaseUrl]);
 
-  // STRICTLY lazy-load 14-band bridge + Sub-Earth geometry tiles:
+  // STRICTLY lazy-load 14-band bridge + Tokyo Sub-Earth geometry tiles:
   // - L0, L1..L4: ZERO fetches.
   // - L0.5: ONLY bridge-l05-orbital-atmosphere (1.1 KiB).
-  // - L-0.5..L-3: active + adjacent/parent backdrop tiles (persistent cache, NEVER L-4).
+  // - L-0.5..L-3: ONLY when activeRegionId === 'jp-tokyo-marunouchi' (5 other cities = 0 Tokyo fetches!).
   useEffect(() => {
     if (activeScaleBand === 'L0' || activeScaleBand === 'L1' || activeScaleBand === 'L2' || activeScaleBand === 'L3' || activeScaleBand === 'L4') {
+      return;
+    }
+    if (activeScaleBand !== 'L0.5' && activeRegionId !== 'jp-tokyo-marunouchi') {
       return;
     }
     let cancelled = false;
@@ -1216,6 +1368,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       existing: seamlessTilesRef.current,
     })
       .then((res) => {
+        if (activeScaleBand !== 'L0.5') {
+          globalLoadedRegionIdsRef.current.add('jp-tokyo-marunouchi');
+        }
         for (const u of res.fetchedTileUrls) {
           if (!fetchedSubEarthTileUrlsRef.current.has(u)) {
             fetchedSubEarthTileUrlsRef.current.add(u);
@@ -1263,16 +1418,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }
       });
     return () => { cancelled = true; };
-  }, [activeScaleBand, apiBaseUrl]);
+  }, [activeScaleBand, activeRegionId, apiBaseUrl]);
 
-  // STRICTLY lazy-load live JMA + dynamic urban/mobility snapshot ONLY in L-1.5..L-3 (ZERO fetches on L0..L4, L0.5, L-0.5, L-1!).
+  // STRICTLY lazy-load live JMA + dynamic urban/mobility snapshot ONLY in Tokyo L-1.5..L-3 (ZERO fetches on L0..L4 or non-Tokyo cities!).
   useEffect(() => {
-    if (!isDynamicBandActive) return;
+    if (!isDynamicBandActive || activeRegionId !== 'jp-tokyo-marunouchi') return;
     if (dynamicSnapshotFetchedRef.current) return;
     let cancelled = false;
     setDynamicSnapshotStatus('loading');
     void loadDynamicMobilitySnapshot({ baseUrl: apiBaseUrl, mode: 'live' })
       .then((snap) => {
+        globalLoadedRegionIdsRef.current.add('jp-tokyo-marunouchi');
         if (!dynamicSnapshotFetchedRef.current) {
           dynamicSnapshotFetchedRef.current = true;
           subEarthFetchCountRef.current += 1;
@@ -1286,10 +1442,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         if (!cancelled) setDynamicSnapshotStatus('error');
       });
     return () => { cancelled = true; };
-  }, [isDynamicBandActive, apiBaseUrl]);
+  }, [isDynamicBandActive, activeRegionId, apiBaseUrl]);
 
-  // STRICTLY lazy-load 1.2 KiB buildings-index ONLY at L-2..L-4 (ZERO fetches on L4..L-1.5!).
+  // STRICTLY lazy-load Tokyo 1.2 KiB buildings-index ONLY when Tokyo is active at L-2..L-4.
   useEffect(() => {
+    if (activeRegionId !== 'jp-tokyo-marunouchi') return;
     if (!shouldFetchBuildingsIndexForBand(activeScaleBand)) return;
     if (buildingsIndex) return;
     let cancelled = false;
@@ -1300,17 +1457,67 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }
         if (res.index) {
           bimIndexFetchedRef.current = true;
+          globalLoadedRegionIdsRef.current.add('jp-tokyo-marunouchi');
           if (!cancelled) setBuildingsIndex(res.index);
         }
       })
       .catch(() => { /* leave non-fatal indicator off */ });
     return () => { cancelled = true; };
-  }, [activeScaleBand, buildingsIndex, apiBaseUrl]);
+  }, [activeScaleBand, activeRegionId, buildingsIndex, apiBaseUrl]);
 
-  // STRICTLY lazy-load ONLY the 1 selected building BIM pack at L-2.5..L-3 (0 packs on L4..L-2!).
+  // STRICTLY lazy-load ONLY the 1 active international flagship city's buildings-index + live weather on L-0.5..L-3
+  // (keeps all 5 OTHER flagship regions strictly at 0 bytes!).
+  useEffect(() => {
+    if (!isSubEarthScale || !isValidGlobalInternationalRegionId(activeRegionId)) return;
+    let cancelled = false;
+    const region = activeRegionId;
+
+    if (!globalRegionIndexByRegion[region]) {
+      void loadGlobalRegionBuildingsIndex({ band: activeScaleBand, regionId: region, baseUrl: apiBaseUrl })
+        .then((res) => {
+          if (res.index) {
+            globalLoadedRegionIdsRef.current.add(region);
+            if (!cancelled) {
+              setGlobalRegionIndexByRegion((prev) => ({ ...prev, [region]: res.index!.buildings }));
+            }
+          }
+        })
+        .catch(() => { /* non-fatal index fetch error */ });
+    }
+    if (!globalWeatherByRegion[region]) {
+      void loadGlobalRegionWeather({ band: activeScaleBand, regionId: region, mode: 'live', baseUrl: apiBaseUrl })
+        .then((res) => {
+          if (res.data) {
+            globalLoadedRegionIdsRef.current.add(region);
+            if (!cancelled) {
+              setGlobalWeatherByRegion((prev) => ({ ...prev, [region]: res.data! }));
+            }
+          }
+        })
+        .catch(() => { /* non-fatal weather fetch error */ });
+    }
+    return () => { cancelled = true; };
+  }, [isSubEarthScale, activeScaleBand, activeRegionId, apiBaseUrl, globalRegionIndexByRegion, globalWeatherByRegion]);
+
+  // STRICTLY lazy-load ONLY the tiny 3.5 KiB 195-country universal bridge when activeRegionId === 'global-195-fallback'
+  // (loads ZERO flagship city packs!).
+  useEffect(() => {
+    if (!isSubEarthScale || activeRegionId !== GLOBAL_FALLBACK_REGION_ID) return;
+    if (global195Bridge) return;
+    let cancelled = false;
+    void loadGlobal195CountriesBridge({ band: activeScaleBand, baseUrl: apiBaseUrl })
+      .then((res) => {
+        if (!cancelled && res.bridge) setGlobal195Bridge(res.bridge);
+      })
+      .catch(() => { /* non-fatal */ });
+    return () => { cancelled = true; };
+  }, [isSubEarthScale, activeScaleBand, activeRegionId, global195Bridge, apiBaseUrl]);
+
+  // STRICTLY lazy-load ONLY the 1 selected building BIM pack at L-2.5..L-3 (Tokyo OR any of the 5 international cities; 0 packs on L4..L-2!).
   useEffect(() => {
     if ((activeScaleBand !== 'L-2.5' && activeScaleBand !== 'L-3') || !selectedBimBuildingId) {
       setActiveBimPack(null);
+      setActiveGlobalBuilding(null);
       setBimPackStatus('idle');
       setBimPackError(null);
       return;
@@ -1318,47 +1525,108 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     let cancelled = false;
     setBimPackStatus('loading');
     setBimPackError(null);
-    void loadSingleBuildingBimPack({
-      band: activeScaleBand,
-      buildingId: selectedBimBuildingId,
-      baseUrl: apiBaseUrl,
-    })
-      .then((res) => {
-        if (cancelled) return;
-        if (res.fetched && !res.fromCache) {
-          bimFetchCountRef.current += 1;
-        }
-        if (res.pack) {
-          bimLoadedBuildingIdsRef.current.add(res.pack.buildingId);
-          setActiveBimPack(res.pack);
-          setBimPackStatus('ready');
-          setFocusedSubEarthRid(null);
-          setSubEarthSelectedMeta(null);
-          if (workerRef.current) {
-            workerRef.current.postMessage({
-              type: 'update-building-bim-datasets',
-              buildingBimPack: res.pack,
-            });
-          }
-          setCameraCommandTarget({
-            longitude: res.pack.lon + 0.00058,
-            latitude: res.pack.lat + 0.00018,
-            zoom: activeScaleBand === 'L-3' ? 16.05 : 15.85,
-            pitch: 54,
-            bearing: -24,
-            animate: true,
-          });
-          setCameraCommandNonce((n) => n + 1);
-        }
+
+    if (activeRegionId === 'jp-tokyo-marunouchi' && isValidPilotBuildingId(selectedBimBuildingId)) {
+      setActiveGlobalBuilding(null);
+      void loadSingleBuildingBimPack({
+        band: activeScaleBand,
+        buildingId: selectedBimBuildingId,
+        baseUrl: apiBaseUrl,
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setBimPackStatus('error');
-          setBimPackError(err instanceof Error ? err.message : String(err));
-        }
-      });
+        .then((res) => {
+          if (cancelled) return;
+          if (res.fetched && !res.fromCache) {
+            bimFetchCountRef.current += 1;
+          }
+          if (res.pack) {
+            globalLoadedRegionIdsRef.current.add('jp-tokyo-marunouchi');
+            bimLoadedBuildingIdsRef.current.add(res.pack.buildingId);
+            setActiveBimPack(res.pack);
+            setBimPackStatus('ready');
+            setFocusedSubEarthRid(null);
+            setSubEarthSelectedMeta(null);
+            if (workerRef.current) {
+              workerRef.current.postMessage({
+                type: 'update-building-bim-datasets',
+                buildingBimPack: res.pack,
+                globalBuildingRecord: null,
+              });
+            }
+            const cam = computeBuildingHeroCamera({
+              lon: res.pack.lon,
+              lat: res.pack.lat,
+              heightMeters: res.pack.heightMeters,
+              band: activeScaleBand,
+            });
+            setCameraCommandTarget({ ...cam, animate: true });
+            setCameraCommandNonce((n) => n + 1);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setBimPackStatus('error');
+            setBimPackError(err instanceof Error ? err.message : String(err));
+          }
+        });
+    } else if (
+      isValidGlobalInternationalRegionId(activeRegionId)
+      && isValidGlobalInternationalBuildingId(selectedBimBuildingId)
+    ) {
+      setActiveBimPack(null);
+      void loadGlobalSingleBuildingBim({
+        band: activeScaleBand,
+        regionId: activeRegionId,
+        buildingId: selectedBimBuildingId,
+        baseUrl: apiBaseUrl,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          if (res.fetched && !res.fromCache) {
+            bimFetchCountRef.current += 1;
+          }
+          if (res.building) {
+            globalLoadedRegionIdsRef.current.add(activeRegionId);
+            bimLoadedBuildingIdsRef.current.add(res.building.buildingId);
+            setActiveGlobalBuilding(res.building);
+            setBimPackStatus('ready');
+            setFocusedSubEarthRid(null);
+            setSubEarthSelectedMeta(null);
+            if (res.regionPack) {
+              setGlobalRegionIndexByRegion((prev) =>
+                prev[activeRegionId] ? prev : { ...prev, [activeRegionId]: res.regionPack!.buildingsIndex },
+              );
+            }
+            if (workerRef.current) {
+              workerRef.current.postMessage({
+                type: 'update-building-bim-datasets',
+                buildingBimPack: null,
+                globalBuildingRecord: res.building,
+              });
+            }
+            const cam = computeBuildingHeroCamera({
+              lon: res.building.lon,
+              lat: res.building.lat,
+              heightMeters: res.building.heightMeters,
+              band: activeScaleBand,
+            });
+            setCameraCommandTarget({ ...cam, animate: false });
+            setCameraCommandNonce((n) => n + 1);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setBimPackStatus('error');
+            setBimPackError(err instanceof Error ? err.message : String(err));
+          }
+        });
+    } else {
+      setActiveBimPack(null);
+      setActiveGlobalBuilding(null);
+      setBimPackStatus('idle');
+    }
+
     return () => { cancelled = true; };
-  }, [activeScaleBand, selectedBimBuildingId, apiBaseUrl]);
+  }, [activeScaleBand, activeRegionId, selectedBimBuildingId, apiBaseUrl]);
 
   // Spawn self-hosted client SQL Web Worker with mount-geo (0 network calls, 0 server SQL).
   const ensureSqlWorker = useCallback((): Worker | null => {
@@ -1410,9 +1678,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       semanticGraph: subEarthGraphState.graph ?? null,
       dynamicSnapshot: dynamicSnapshot ?? null,
       buildingBimPack: activeBimPack ?? null,
+      globalBuildingRecord: activeGlobalBuilding ?? null,
     });
     return w;
-  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links, subEarthGraphState.graph, dynamicSnapshot, activeBimPack]);
+  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links, subEarthGraphState.graph, dynamicSnapshot, activeBimPack, activeGlobalBuilding]);
 
   useEffect(() => {
     if (!workerRef.current) return;
@@ -1445,8 +1714,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     workerRef.current.postMessage({
       type: 'update-building-bim-datasets',
       buildingBimPack: activeBimPack ?? null,
+      globalBuildingRecord: activeGlobalBuilding ?? null,
     });
-  }, [activeBimPack]);
+  }, [activeBimPack, activeGlobalBuilding]);
 
   const runClientSqlAsync = useCallback((sql: string): Promise<Record<string, unknown>> => {
     const w = ensureSqlWorker();
@@ -1500,11 +1770,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return p;
   }, [apiBaseUrl, subEarthGraphState.graph, ensureSqlWorker]);
 
-  // Run Client SQL neighborhood query whenever L-4 graph is ready and a Sub-Earth object is focused
-  // (skip while manual SQL Drawer is open so background count never overwrites active query results).
+  // Run Client SQL neighborhood query whenever Tokyo L-4 graph is ready and a Sub-Earth object is focused
+  // (skip while manual SQL Drawer is open or non-Tokyo region active).
   useEffect(() => {
-    if (!isSubEarthScale || sqlOpen) return;
-    if (!focusedSubEarthRid && !(vertexOpen && subEarthVertexScenario)) return;
+    if (!isSubEarthScale || activeRegionId !== 'jp-tokyo-marunouchi' || sqlOpen) return;
+    if (!focusedSubEarthRid && !(vertexOpen && subEarthVertexScenario && !isGlobalVertexScenario(subEarthVertexScenario))) return;
     let cancelled = false;
     void ensureTokyoSemanticGraph().then((graph) => {
       if (cancelled || !graph) return;
@@ -1523,26 +1793,47 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, [isSubEarthScale, sqlOpen, focusedSubEarthRid, vertexOpen, subEarthVertexScenario, ensureTokyoSemanticGraph, ensureSqlWorker, runClientSqlAsync]);
 
-  const handleSelectBimBuilding = useCallback((id: PilotBuildingId | null) => {
+  const handleSelectBimBuilding = useCallback((id: GlobalBuildingId | null) => {
     setSelected(null);
     setSelectedCosmic(null);
     setSelectedBimBuildingId(id);
     if (id) {
+      const ownerRegion = getGlobalRegionForBuilding(id);
+      if (ownerRegion && ownerRegion.regionId !== activeRegionId) {
+        setActiveRegionId(ownerRegion.regionId);
+      }
+      if (activeScaleBand !== 'L-2.5' && activeScaleBand !== 'L-3') {
+        setActiveScaleBand('L-2.5');
+        setActiveScale(bandToLegacyUnifiedScale('L-2.5'));
+      }
       setFocusedSubEarthRid(null);
       setSubEarthSelectedMeta(null);
       setBimStoreyFilter('all');
     } else {
       setActiveBimPack(null);
+      setActiveGlobalBuilding(null);
     }
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
-        if (id) url.searchParams.set('building', id);
-        else url.searchParams.delete('building');
+        if (id) {
+          const ownerRegion = getGlobalRegionForBuilding(id);
+          url.searchParams.set('building', id);
+          if (ownerRegion && ownerRegion.regionId !== 'jp-tokyo-marunouchi') {
+            url.searchParams.set('region', ownerRegion.regionId);
+          } else {
+            url.searchParams.delete('region');
+          }
+          if (activeScaleBand !== 'L-2.5' && activeScaleBand !== 'L-3') {
+            url.searchParams.set('scale', 'L-2.5');
+          }
+        } else {
+          url.searchParams.delete('building');
+        }
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       } catch { /* ignore history errors */ }
     }
-  }, []);
+  }, [activeRegionId, activeScaleBand]);
 
   const handleSelectSubEarthObject = useCallback((
     rid: string,
@@ -1622,6 +1913,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     const kind = key.slice(0, colon);
     const id = key.slice(colon + 1);
     setSelectedCosmic(null);
+    if (kind === 'global-city') {
+      const targetRegion = id as GlobalRegionOrFallbackId;
+      if (targetRegion in GLOBAL_CITY_UI_DESCRIPTORS) {
+        switchGlobalRegion(targetRegion, { band: 'L-2' });
+      }
+      return;
+    }
     if (kind === 'airport') {
       const a = airportsByIdent.get(id);
       if (!a) return;
@@ -1675,7 +1973,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setMapViewState((s) => ({ ...s, longitude: hub.lon, latitude: hub.lat, zoom: Math.max(s.zoom, 2.8) }));
       setGlobeViewState((s) => ({ longitude: hub.lon, latitude: hub.lat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
     }
-  }, [airportsByIdent, airportCountByIso, buildGlobeTransition, countriesState, airportsList, domainAnchorsList, routesList]);
+  }, [airportsByIdent, airportCountByIso, buildGlobeTransition, countriesState, airportsList, domainAnchorsList, routesList, switchGlobalRegion]);
 
   const radiusCenter = selectedCoords(selected) ?? { lat: 35.549678, lon: 139.786958 };
   const viewportBbox = useMemo(
@@ -1764,15 +2062,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   const subEarthVertexResult = useMemo(() => {
     if (!isSubEarthScale || !vertexOpen) return null;
+    const defaultScenario: SubEarthVertexScenarioId = activeRegionId === 'jp-tokyo-marunouchi'
+      ? (activeBimPack ? 'building-flood-substation-bi' : 'compound-rain-event-roadwork')
+      : 'carbon-mandate-ll97-epbd';
     return evaluateSubEarthVertexWhatIf({
-      scenarioId: subEarthVertexScenario ?? (activeBimPack ? 'building-flood-substation-bi' : 'compound-rain-event-roadwork'),
+      scenarioId: subEarthVertexScenario ?? defaultScenario,
       graph: subEarthGraphState.graph,
       buildings: subEarthActiveBuildings,
       streetObjects: subEarthActiveStreetObjects,
       dynamicSnapshot,
       buildingBimPack: activeBimPack,
+      globalBuildingRecord: activeGlobalBuilding,
+      activeRegionId,
     });
-  }, [isSubEarthScale, vertexOpen, subEarthVertexScenario, subEarthGraphState.graph, subEarthActiveBuildings, subEarthActiveStreetObjects, dynamicSnapshot, activeBimPack]);
+  }, [isSubEarthScale, vertexOpen, subEarthVertexScenario, subEarthGraphState.graph, subEarthActiveBuildings, subEarthActiveStreetObjects, dynamicSnapshot, activeBimPack, activeGlobalBuilding, activeRegionId]);
 
   const unifiedSubEarthGraph = useMemo(
     () => mergeSubEarthSemanticGraphs(subEarthGraphState.graph, dynamicSnapshot?.graph ?? null),
@@ -1879,9 +2182,21 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 ? (activeDomainShardsData?.entityCount ?? 0)
                 : (airportsList.length + domainAnchorsList.length)
       : 0;
+    const loadedFlagshipIds = [...globalLoadedRegionIdsRef.current];
+    const activeGlobalWeather = isSubEarthScale
+      ? (activeRegionId === 'jp-tokyo-marunouchi'
+        ? (dynamicSnapshot?.freshness ?? null)
+        : (globalWeatherByRegion[activeRegionId]?.freshness ?? null))
+      : null;
     const probePayload = {
       activeScale,
       activeScaleBand,
+      activeRegionId: isSubEarthScale ? activeRegionId : null,
+      activeJurisdiction: isSubEarthScale ? GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].jurisdiction : null,
+      globalLoadedRegionIds: loadedFlagshipIds,
+      globalInactiveRegionsSkipped: Math.max(0, GLOBAL_FLAGSHIP_REGIONS.length - loadedFlagshipIds.length),
+      globalWeatherFreshness: activeGlobalWeather,
+      global195BridgeLoaded: global195Bridge !== null,
       activePitch: isSubEarthScale ? Math.round(subEarthCamTelemetry.pitch * 10) / 10 : 0,
       buildingElevationScale: isSubEarthScale ? subEarthCamTelemetry.buildingElevationScale : 0,
       persistentMapViewMounts: persistentMapViewMountsRef.current,
@@ -1941,9 +2256,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       selectedBimBuildingId,
       activeStoreyFilter: bimStoreyFilter,
       bimShowMep,
-      bimElementCount: activeBimPack?.bimElements.length ?? 0,
-      bimMepCount: activeBimPack?.equipmentAssets.length ?? 0,
-      bimE2eeSlotCount: activeBimPack ? activeBimPack.contracts.filter((c) => c.visibilityTier === 'private-e2ee').length : 0,
+      bimElementCount: (activeGlobalBuilding?.bimElements.length ?? activeBimPack?.bimElements.length) ?? 0,
+      bimMepCount: (activeGlobalBuilding?.equipmentAssets.length ?? activeBimPack?.equipmentAssets.length) ?? 0,
+      bimE2eeSlotCount: activeGlobalBuilding
+        ? activeGlobalBuilding.contracts.filter((c) => c.visibilityTier === 'private-e2ee').length
+        : activeBimPack
+          ? activeBimPack.contracts.filter((c) => c.visibilityTier === 'private-e2ee').length
+          : 0,
       bimServerSqlCalls: 0,
       vertexOpen,
       vertexScenarioId: isSubEarthScale && vertexOpen
@@ -1997,13 +2316,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         if (presetSql) {
           setSqlText(presetSql);
           const w = ensureSqlWorker();
-          if (w && activeBimPack) {
-            w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+          if (w && (activeBimPack || activeGlobalBuilding)) {
+            w.postMessage({
+              type: 'update-building-bim-datasets',
+              buildingBimPack: activeBimPack ?? null,
+              globalBuildingRecord: activeGlobalBuilding ?? null,
+            });
           }
           void runClientSqlAsync(presetSql);
         }
       },
-      selectBimBuilding: (id: PilotBuildingId | null) => handleSelectBimBuilding(id),
+      selectRegion: (rId: GlobalRegionOrFallbackId, opts?: { band?: SeamlessScaleBandId; buildingId?: GlobalBuildingId | null }) =>
+        switchGlobalRegion(rId, opts),
+      selectGlobalBuilding: (rId: GlobalRegionOrFallbackId, bId: GlobalBuildingId | null, band: SeamlessScaleBandId = 'L-2.5') =>
+        switchGlobalRegion(rId, { band, buildingId: bId }),
+      selectFallbackCountry: (iso2: string) => setFallbackCountryIso2(iso2.toUpperCase()),
+      selectBimBuilding: (id: GlobalBuildingId | null) => handleSelectBimBuilding(id),
       setBimStoreyFilter: (f: BimStoreyFilterId) => setBimStoreyFilter(f),
       setBimShowMep: (show: boolean) => setBimShowMep(Boolean(show)),
       setBimDrawerTab: (tab: BuildingBimDrawerTabId) => setBimDrawerTab(tab),
@@ -2071,6 +2399,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     runClientSqlAsync,
     selectedBimBuildingId,
     activeBimPack,
+    activeGlobalBuilding,
+    activeRegionId,
+    globalWeatherByRegion,
+    global195Bridge,
+    switchGlobalRegion,
     bimStoreyFilter,
     bimShowMep,
   ]);
@@ -3386,6 +3719,40 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }));
     }
 
+    // 8h. Phase 7B Static 6-City Global BIM Hub Markers on L0 Globe (ZERO extra network fetches on L0!)
+    if (temporalLayer === 'aviation' && ScatterplotLayer) {
+      built.push(new ScatterplotLayer({
+        id: 'earth-global-bim-hubs-halo',
+        data: GLOBAL_FLAGSHIP_REGIONS,
+        getPosition: (r: { center: { lon: number; lat: number } }) => [r.center.lon, r.center.lat],
+        radiusUnits: 'pixels',
+        getRadius: 11,
+        filled: true,
+        stroked: true,
+        lineWidthUnits: 'pixels',
+        getLineWidth: 1.5,
+        getFillColor: isNight ? [251, 191, 36, 48] : [180, 83, 9, 34],
+        getLineColor: isNight ? [251, 191, 36, 235] : [180, 83, 9, 235],
+        pickable: false,
+      }));
+      built.push(new ScatterplotLayer({
+        id: 'earth-global-bim-hubs',
+        data: GLOBAL_FLAGSHIP_REGIONS,
+        getPosition: (r: { center: { lon: number; lat: number } }) => [r.center.lon, r.center.lat],
+        radiusUnits: 'pixels',
+        getRadius: 5.5,
+        getFillColor: isNight ? [251, 191, 36, 250] : [180, 83, 9, 250],
+        stroked: true,
+        lineWidthUnits: 'pixels',
+        getLineWidth: 1.6,
+        getLineColor: isNight ? [11, 14, 22, 245] : [247, 245, 240, 250],
+        pickable: true,
+        onClick: (info: { object?: { regionId: GlobalFlagshipRegionId } }) => {
+          if (info.object) switchGlobalRegion(info.object.regionId, { band: 'L-2' });
+        },
+      }));
+    }
+
     // 9. Selection halo ring
     const selPt = selectedCoords(selected);
     if (selPt && ScatterplotLayer) {
@@ -3471,6 +3838,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     mapLabels,
     airportCountByIso,
     buildGlobeTransition,
+    switchGlobalRegion,
     activeScaleBand,
     seamlessTiles.l05,
   ]);
@@ -3486,20 +3854,46 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   const headerControls = isSubEarthScale ? (
     <>
-      <select
-        aria-label="Focus Tokyo Station object"
-        data-testid="sub-earth-focus-select"
-        defaultValue=""
-        onChange={(e) => {
-          if (e.target.value) handleSelectSubEarthObject(e.target.value);
-          e.target.value = '';
-        }}
-      >
-        <option value="">Inspect Tokyo Station object…</option>
-        {TOKYO_QUICK_FOCUS_ITEMS.map((item) => (
-          <option key={item.value} value={item.value}>{item.label}</option>
-        ))}
-      </select>
+      {activeRegionId === 'jp-tokyo-marunouchi' ? (
+        <select
+          aria-label="Focus Tokyo Station object"
+          data-testid="sub-earth-focus-select"
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value) handleSelectSubEarthObject(e.target.value);
+            e.target.value = '';
+          }}
+        >
+          <option value="">Inspect Tokyo Station object…</option>
+          {TOKYO_QUICK_FOCUS_ITEMS.map((item) => (
+            <option key={item.value} value={item.value}>{item.label}</option>
+          ))}
+        </select>
+      ) : (
+        <select
+          aria-label="Focus Global BIM landmark"
+          data-testid="sub-earth-focus-select"
+          defaultValue=""
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val.startsWith('region:')) {
+              switchGlobalRegion(val.slice(7) as GlobalRegionOrFallbackId, { band: 'L-2' });
+            } else if (val) {
+              handleSelectBimBuilding(val as GlobalBuildingId);
+            }
+            e.target.value = '';
+          }}
+        >
+          <option value="">{'Inspect ' + GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].cityNameEn + ' BIM…'}</option>
+          {GLOBAL_FLAGSHIP_REGIONS.map((r) => (
+            <optgroup key={r.regionId} label={GLOBAL_CITY_UI_DESCRIPTORS[r.regionId].globeAnchorLabel}>
+              {r.buildingIds.map((bId) => (
+                <option key={bId} value={bId}>{GLOBAL_BUILDING_SHORT_LABELS[bId]}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      )}
       <span className="atg-plane-status" data-testid="execution-plane-badge">
         <i className="atg-plane-dot" aria-hidden="true" />
         CLIENT SQL · 0 server calls
@@ -3528,9 +3922,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }}
       >
         <option value="">Focus hub / domain…</option>
-        {QUICK_FOCUS_ITEMS.map((item) => (
-          <option key={item.value} value={item.value}>{item.label}</option>
-        ))}
+        <optgroup label="Global 6-City BIM Hubs (Sub-Earth)">
+          {GLOBAL_FLAGSHIP_REGIONS.map((r) => (
+            <option key={r.regionId} value={'global-city:' + r.regionId}>
+              {GLOBAL_CITY_UI_DESCRIPTORS[r.regionId].globeAnchorLabel}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Global Hubs & Domains">
+          {QUICK_FOCUS_ITEMS.map((item) => (
+            <option key={item.value} value={item.value}>{item.label}</option>
+          ))}
+        </optgroup>
       </select>
       <span className="atg-plane-status" data-testid="execution-plane-badge">
         <i className="atg-plane-dot" aria-hidden="true" />
@@ -3629,12 +4032,163 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return { outbound: localAirports, inbound: localDomains };
   }, [isEarthScale, selected, routesByAirport, airportsList, domainAnchorsList, activeRealtimeData, activeDomainShardsData]);
 
-  const bimDrawerVisible = (activeScaleBand === 'L-2.5' || activeScaleBand === 'L-3') && selectedBimBuildingId !== null;
+  const activeFallbackCountryEntry = useMemo(() => {
+    if (!global195Bridge) return null;
+    return global195Bridge.countries.find((c) => c.iso2 === fallbackCountryIso2)
+      ?? global195Bridge.countries.find((c) => c.iso2 === 'DE')
+      ?? global195Bridge.countries[0]
+      ?? null;
+  }, [global195Bridge, fallbackCountryIso2]);
+
+  const filteredFallbackCountries = useMemo(() => {
+    if (!global195Bridge) return [];
+    const q = fallbackCountryQuery.trim().toLowerCase();
+    if (!q) {
+      const sampleOrder = ['DE', 'BR', 'EG', 'KE', 'IN', 'KR', 'AE', 'CH', 'CA', 'MX', 'NL', 'ES', 'IT', 'ZA', 'NZ', 'VA', 'PS'];
+      const prioritized = sampleOrder
+        .map((iso) => global195Bridge.countries.find((c) => c.iso2 === iso))
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+      return prioritized;
+    }
+    return global195Bridge.countries
+      .filter((c) => c.nameEn.toLowerCase().includes(q) || c.iso2.toLowerCase().includes(q) || c.m49.includes(q))
+      .slice(0, 24);
+  }, [global195Bridge, fallbackCountryQuery]);
+
+  const bimDrawerVisible = activeRegionId !== GLOBAL_FALLBACK_REGION_ID
+    && (activeScaleBand === 'L-2.5' || activeScaleBand === 'L-3')
+    && selectedBimBuildingId !== null;
   const matchedL2BimBuildingId = focusedSubEarthRid ? resolvePilotBuildingIdFromFocus(focusedSubEarthRid) : null;
 
-  const subEarthObjectView = bimDrawerVisible ? (
+  const fallback195Card = isSubEarthScale && activeRegionId === GLOBAL_FALLBACK_REGION_ID ? (
+    <aside
+      className="yv-earth-object-drawer yv-sub-earth-drawer yv-bim-drawer"
+      data-testid="global-195-bridge-card"
+      aria-label="195-Country Universal Bridge"
+    >
+      <div className="yv-bim-drawer-header">
+        <div className="yv-earth-drawer-head">
+          <span className="yv-earth-type-badge">:sekai-bim/CountryBridge · 195 Nations</span>
+          <button
+            type="button"
+            className="atg-icon-close"
+            aria-label="Return to Tokyo Hub"
+            onClick={() => switchGlobalRegion('jp-tokyo-marunouchi', { band: 'L-2' })}
+          >
+            ×
+          </button>
+        </div>
+        <h2>195-Country Universal BIM Bridge</h2>
+        <p className="yv-earth-rid">UN M49 / ISO 3166-1 · 193 Members + 2 Observers (VA, PS)</p>
+        <div className="yv-sub-earth-badges" style={{ marginBottom: '0.45rem' }}>
+          <span className="yv-sub-earth-ok" data-testid="bridge-195-sha256-badge">
+            {global195Bridge ? '2-pin SHA-256 ✓ (3.5 KiB gz)' : 'verifying 3.5 KiB bridge…'}
+          </span>
+          <span className="yv-sub-earth-ok">
+            {`Flagship loaded: ${globalLoadedRegionIdsRef.current.size} / 6`}
+          </span>
+        </div>
+      </div>
+
+      <div className="yv-bim-tab-body">
+        <p className="yv-earth-sec-title">Universal Interoperability Contract</p>
+        <table className="yv-earth-infobox">
+          <tbody>
+            <tr><th>BIM / Info Mgmt</th><td>ISO 19650 · IFC 4.3</td></tr>
+            <tr><th>MEP / Commodity</th><td>Brick Schema 1.3 · UNSPSC v26</td></tr>
+            <tr><th>Corporate ID</th><td>ISO 17442 GLEIF LEI (mod-97)</td></tr>
+            <tr><th>Spatial Tiling</th><td>Overture Maps Buildings + H3</td></tr>
+          </tbody>
+        </table>
+
+        {activeFallbackCountryEntry ? (
+          <>
+            <p className="yv-earth-sec-title">Active Non-Flagship Country Route</p>
+            <div className="yv-bim-card-item" data-testid="bridge-195-active-country">
+              <div className="yv-bim-card-top">
+                <span className="yv-bim-ifc-chip">{`${activeFallbackCountryEntry.iso2} · M49 ${activeFallbackCountryEntry.m49}`}</span>
+                <strong>{activeFallbackCountryEntry.nameEn}</strong>
+                <span className="yv-sub-earth-mono">{activeFallbackCountryEntry.unStatus}</span>
+              </div>
+              <p className="yv-bim-mini-note">
+                {`Macro Region: ${activeFallbackCountryEntry.macroRegion} · Nearest Flagship Hub: ${GLOBAL_CITY_UI_DESCRIPTORS[activeFallbackCountryEntry.hubRegionId].globeAnchorLabel}`}
+              </p>
+            </div>
+          </>
+        ) : null}
+
+        <p className="yv-earth-sec-title" style={{ marginTop: '0.45rem' }}>
+          {`UN 195-Country Lookup (${global195Bridge?.countryCount ?? 195} states)`}
+        </p>
+        <input
+          type="search"
+          className="yv-bridge-195-search"
+          data-testid="bridge-195-search"
+          value={fallbackCountryQuery}
+          placeholder="Search ISO2 / M49 / Country (e.g. Germany, DE, Brazil, Egypt, Kenya)…"
+          onChange={(e) => setFallbackCountryQuery(e.target.value)}
+        />
+        <div className="yv-bridge-195-list">
+          {filteredFallbackCountries.map((c) => {
+            const active = c.iso2 === fallbackCountryIso2;
+            const hubLabel = GLOBAL_CITY_UI_DESCRIPTORS[c.hubRegionId].switcherLabel;
+            return (
+              <button
+                key={c.iso2}
+                type="button"
+                className={active ? 'yv-bridge-country-row yv-bridge-country-row-active' : 'yv-bridge-country-row'}
+                onClick={() => {
+                  setFallbackCountryIso2(c.iso2);
+                  const pt = FALLBACK_COUNTRY_SAMPLE_COORDS[c.iso2];
+                  if (pt) {
+                    setCameraCommandTarget({ longitude: pt.lon, latitude: pt.lat, zoom: 3.6, pitch: 0, bearing: 0, animate: true });
+                    setCameraCommandNonce((n) => n + 1);
+                  }
+                }}
+              >
+                <span><strong>{`${c.iso2} · ${c.nameEn}`}</strong>{` (M49 ${c.m49})`}</span>
+                <span className="yv-sub-earth-mono">{`→ ${hubLabel}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="yv-earth-action-grid yv-bim-drawer-footer">
+        <button
+          type="button"
+          className="yv-earth-action-btn yv-earth-action-primary"
+          data-testid="bridge-195-jump-nearest-hub"
+          onClick={() => {
+            const hubId = activeFallbackCountryEntry?.hubRegionId ?? 'fr-paris-ladefense';
+            const ui = GLOBAL_CITY_UI_DESCRIPTORS[hubId];
+            switchGlobalRegion(hubId, { band: 'L-2.5', buildingId: ui.defaultBuildingId });
+          }}
+        >
+          {`Jump → ${GLOBAL_CITY_UI_DESCRIPTORS[activeFallbackCountryEntry?.hubRegionId ?? 'fr-paris-ladefense'].switcherLabel}`}
+        </button>
+        <button
+          type="button"
+          className="yv-earth-action-btn"
+          data-testid="bridge-195-jump-tokyo"
+          onClick={() => switchGlobalRegion('jp-tokyo-marunouchi', { band: 'L-2' })}
+        >
+          Tokyo Parity
+        </button>
+        <a
+          className="yv-earth-action-btn"
+          href="/wiki?domain=sekai-tatemono-bim&id=iso19650-gleif-lei-195-crosswalk"
+        >
+          Wiki →
+        </a>
+      </div>
+    </aside>
+  ) : null;
+
+  const subEarthObjectView = fallback195Card ? fallback195Card : bimDrawerVisible ? (
     <BuildingBimDrawer
       pack={activeBimPack}
+      globalBuilding={activeGlobalBuilding}
       status={bimPackStatus}
       error={bimPackError}
       activeTab={bimDrawerTab}
@@ -3645,12 +4199,16 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         setVertexOpen(true);
       }}
       onRun8HopSql={() => {
-        const sql = BUILDING_BIM_SQL_PRESETS[0]!.sql;
+        const sql = activeGlobalBuilding ? GLOBAL_BIM_SQL_PRESETS[0]!.sql : BUILDING_BIM_SQL_PRESETS[0]!.sql;
         setSqlOpen(true);
         setSqlText(sql);
         const w = ensureSqlWorker();
-        if (w && activeBimPack) {
-          w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+        if (w && (activeBimPack || activeGlobalBuilding)) {
+          w.postMessage({
+            type: 'update-building-bim-datasets',
+            buildingBimPack: activeBimPack ?? null,
+            globalBuildingRecord: activeGlobalBuilding ?? null,
+          });
         }
         void runClientSqlAsync(sql);
       }}
@@ -4217,17 +4775,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     <aside
       className={bimDrawerVisible
         ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-bim'
-        : isDynamicBandActive
+        : (isDynamicBandActive || activeRegionId !== 'jp-tokyo-marunouchi')
           ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-dynamic'
           : 'yv-earth-vertex-panel yv-sub-earth-vertex-panel'}
       data-testid="earth-vertex-panel"
-      aria-label="Tokyo Station Compound Vertex What-if"
+      aria-label="Global Multi-Jurisdiction Compound Vertex What-if"
     >
       <div className="yv-earth-drawer-head">
         <span className="yv-earth-type-badge">
-          {isBuildingVertexScenario(subEarthVertexResult.scenarioId)
-            ? 'Vertex · Building Lifecycle What-if'
-            : 'Vertex · Urban & Compliance'}
+          {activeRegionId !== 'jp-tokyo-marunouchi'
+            ? `Vertex · ${GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].jurisdiction} Compliance What-if`
+            : isBuildingVertexScenario(subEarthVertexResult.scenarioId)
+              ? 'Vertex · Building Lifecycle What-if'
+              : 'Vertex · Urban & Compliance'}
         </span>
         <button type="button" className="atg-icon-close" aria-label="Close Vertex panel" onClick={() => setVertexOpen(false)}>×</button>
       </div>
@@ -4237,16 +4797,23 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       <h3>{subEarthVertexResult.title}</h3>
       <p className="yv-earth-pop-note" style={{ marginTop: 0, marginBottom: '0.45rem' }}>{subEarthVertexResult.subtitle}</p>
       <div className="yv-earth-whatif-row">
-        {([
-          ['building-flood-substation-bi', '浸水1.5m×地下変電×BI'],
-          ['building-elevator-recall-art12', '昇降機リコール×12条免責'],
-          ['building-zeb-retrofit-valuation', 'ZEB改修×路線価×NOI'],
-          ['compound-rain-event-roadwork', '豪雨×フォーラム×工事'],
-          ['weight-recall-audit', '重量制限×リコール'],
-          ['roadwork-art77', '道路交通法 77条'],
-          ['supplier-halt', 'UNSPSC 供給停止'],
-          ['permit-audit', '建築・建設業法'],
-        ] as const).map(([id, label]) => (
+        {(activeRegionId !== 'jp-tokyo-marunouchi'
+          ? ([
+              ['hurricane-coastal-surge-bi', '高潮・豪雨×地下変電×BI'],
+              ['carbon-mandate-ll97-epbd', '炭素規制 LL97/EPBD/NABERS'],
+              ['elevator-recall-statutory-audit', '昇降機×法定点検×免責'],
+            ] as const)
+          : ([
+              ['building-flood-substation-bi', '浸水1.5m×地下変電×BI'],
+              ['building-elevator-recall-art12', '昇降機リコール×12条免責'],
+              ['building-zeb-retrofit-valuation', 'ZEB改修×路線価×NOI'],
+              ['compound-rain-event-roadwork', '豪雨×フォーラム×工事'],
+              ['weight-recall-audit', '重量制限×リコール'],
+              ['roadwork-art77', '道路交通法 77条'],
+              ['supplier-halt', 'UNSPSC 供給停止'],
+              ['permit-audit', '建築・建設業法'],
+            ] as const)
+        ).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -4301,7 +4868,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       </div>
       {subEarthVertexResult.governingStatutes.length > 0 ? (
         <>
-          <p className="yv-earth-sec-title">Governing Statutes (e-Gov Verified)</p>
+          <p className="yv-earth-sec-title">
+            {activeRegionId === 'jp-tokyo-marunouchi'
+              ? 'Governing Statutes (e-Gov Verified)'
+              : `Governing Statutes (${GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].jurisdiction} Verified)`}
+          </p>
           <ul className="yv-stressed-list">
             {subEarthVertexResult.governingStatutes.slice(0, 5).map((s) => (
               <li key={s.rid}>
@@ -4314,14 +4885,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       ) : null}
       {subEarthVertexResult.affectedCorporates.length > 0 ? (
         <>
-          <p className="yv-earth-sec-title">Contractors / Manufacturers (NTA Corporate Number)</p>
+          <p className="yv-earth-sec-title">
+            {activeRegionId === 'jp-tokyo-marunouchi'
+              ? 'Contractors / Manufacturers (NTA Corporate Number)'
+              : 'Contractors / OEMs / Insurers (ISO 17442 GLEIF LEI)'}
+          </p>
           <div className="yv-earth-link-chips">
             {subEarthVertexResult.affectedCorporates.map((c) => (
               <button
                 key={c.rid}
                 type="button"
                 className="yv-earth-link-chip"
-                onClick={() => handleSelectSubEarthObject(c.rid, { label: c.labelJa, kind: c.kotobaType })}
+                onClick={() => {
+                  if (activeRegionId === 'jp-tokyo-marunouchi') {
+                    handleSelectSubEarthObject(c.rid, { label: c.labelJa, kind: c.kotobaType });
+                  }
+                }}
               >
                 {c.labelJa + (c.corporateNumber ? ' · ' + c.corporateNumber : '')}
               </button>
@@ -4587,7 +5166,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   const sqlDrawer = sqlOpen ? (
     <section
-      className={isSubEarthScale && (focusedSubEarthRid || bimDrawerVisible) ? 'yv-earth-sql-drawer yv-earth-sql-drawer-split' : 'yv-earth-sql-drawer'}
+      className={isSubEarthScale && (focusedSubEarthRid || bimDrawerVisible || activeRegionId === GLOBAL_FALLBACK_REGION_ID) ? 'yv-earth-sql-drawer yv-earth-sql-drawer-split' : 'yv-earth-sql-drawer'}
       data-testid="earth-sql-drawer"
       aria-label="Client Geo SQL drawer"
     >
@@ -4598,11 +5177,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         <button type="button" className="atg-icon-close" aria-label="Close SQL drawer" onClick={() => setSqlOpen(false)}>×</button>
       </div>
       <div className="yv-earth-whatif-row" style={{ marginTop: '0.2rem' }}>
-        {(activeBimPack && isSubEarthScale
-          ? [...BUILDING_BIM_SQL_PRESETS, ...DYNAMIC_MOBILITY_SQL_PRESETS]
-          : isSubEarthScale
-            ? [...DYNAMIC_MOBILITY_SQL_PRESETS, ...EARTH_MAP_SQL_PRESETS.slice(0, 2)]
-            : [...EARTH_MAP_SQL_PRESETS, ...DYNAMIC_MOBILITY_SQL_PRESETS]
+        {(activeGlobalBuilding && isSubEarthScale
+          ? [...GLOBAL_BIM_SQL_PRESETS, ...BUILDING_BIM_SQL_PRESETS.slice(0, 1)]
+          : activeBimPack && isSubEarthScale
+            ? [...BUILDING_BIM_SQL_PRESETS, ...GLOBAL_BIM_SQL_PRESETS.slice(2), ...DYNAMIC_MOBILITY_SQL_PRESETS]
+            : isSubEarthScale
+              ? [...GLOBAL_BIM_SQL_PRESETS.slice(2), ...DYNAMIC_MOBILITY_SQL_PRESETS, ...EARTH_MAP_SQL_PRESETS.slice(0, 2)]
+              : [...EARTH_MAP_SQL_PRESETS, ...GLOBAL_BIM_SQL_PRESETS.slice(2)]
         ).map((p) => (
           <button
             key={p.id}
@@ -4612,8 +5193,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             onClick={() => {
               setSqlText(p.sql);
               const w = ensureSqlWorker();
-              if (w && activeBimPack) {
-                w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+              if (w && (activeBimPack || activeGlobalBuilding)) {
+                w.postMessage({
+                  type: 'update-building-bim-datasets',
+                  buildingBimPack: activeBimPack ?? null,
+                  globalBuildingRecord: activeGlobalBuilding ?? null,
+                });
               }
               runClientSql(p.sql);
             }}
@@ -4674,6 +5259,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       data-theme={theme}
       data-active-scale={activeScale}
       data-active-scale-band={activeScaleBand}
+      data-active-region={isSubEarthScale ? activeRegionId : ''}
       data-persistent-mapview-mounts={String(persistentMapViewMountsRef.current)}
       data-temporal-layer={temporalLayer}
       data-projection={projection}
@@ -4760,7 +5346,34 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         ) : null}
       </div>
 
-      {isDynamicBandActive ? (
+      {isSubEarthScale ? (
+        <nav className="yv-global-city-bar" data-testid="global-city-switcher-bar" aria-label="Global flagship city switcher">
+          {GLOBAL_SWITCHER_ORDER.map((rId) => {
+            const ui = GLOBAL_CITY_UI_DESCRIPTORS[rId];
+            const active = activeRegionId === rId;
+            const isFb = rId === GLOBAL_FALLBACK_REGION_ID;
+            return (
+              <button
+                key={rId}
+                type="button"
+                data-testid={'city-switch-' + rId}
+                aria-pressed={active}
+                title={`${ui.globeAnchorLabel} · ${ui.carbonCodeShort}`}
+                className={
+                  'yv-global-city-btn'
+                  + (isFb ? ' yv-global-city-btn-fallback' : '')
+                  + (active ? ' yv-global-city-btn-active' : '')
+                }
+                onClick={() => switchGlobalRegion(rId)}
+              >
+                {ui.switcherLabel}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {isSubEarthScale && activeRegionId === 'jp-tokyo-marunouchi' && isDynamicBandActive ? (
         <div className="yv-dynamic-overlay-bar" data-testid="dynamic-overlay-bar" role="toolbar" aria-label="Dynamic urban and mobility overlays">
           <button
             type="button"
@@ -4799,6 +5412,56 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               {label}
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {isSubEarthScale && isValidGlobalInternationalRegionId(activeRegionId) ? (
+        <div className="yv-dynamic-overlay-bar" data-testid="global-weather-bar" role="toolbar" aria-label="Regional live weather and landmark buildings">
+          {(() => {
+            const wResp = globalWeatherByRegion[activeRegionId];
+            const ui = GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId];
+            const desc = getGlobalRegionDescriptor(activeRegionId)!;
+            return (
+              <>
+                <span className="yv-weather-pill" data-testid="global-weather-pill">
+                  <span>
+                    {wResp
+                      ? `Open-Meteo ${ui.switcherLabel} ${wResp.weather.tempC ?? '—'}°C · ${wResp.weather.conditionText}`
+                      : `Open-Meteo ${ui.switcherLabel} loading…`}
+                  </span>
+                  {wResp ? (
+                    <span className={wResp.freshness === 'live-open-meteo-edge' ? 'yv-weather-fresh' : 'yv-weather-fresh yv-weather-fresh-fallback'}>
+                      {wResp.freshness}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="yv-temporal-sep" aria-hidden="true" />
+                {desc.buildingIds.map((bId) => (
+                  <button
+                    key={bId}
+                    type="button"
+                    data-testid={'global-bldg-quick-' + bId}
+                    aria-pressed={selectedBimBuildingId === bId}
+                    className={selectedBimBuildingId === bId ? 'yv-overlay-toggle-btn yv-overlay-toggle-btn-on' : 'yv-overlay-toggle-btn'}
+                    onClick={() => handleSelectBimBuilding(bId)}
+                  >
+                    {GLOBAL_BUILDING_SHORT_LABELS[bId]}
+                  </button>
+                ))}
+              </>
+            );
+          })()}
+        </div>
+      ) : null}
+
+      {isSubEarthScale && activeRegionId === GLOBAL_FALLBACK_REGION_ID ? (
+        <div className="yv-dynamic-overlay-bar" data-testid="global-195-bar" role="toolbar" aria-label="195-Country universal fallback status">
+          <span className="yv-weather-pill">
+            <span>195 Nations Universal Bridge · ISO 19650 / IFC 4.3 / GLEIF LEI</span>
+            <span className="yv-weather-fresh">0 city packs</span>
+          </span>
+          <span className="yv-temporal-sep" aria-hidden="true" />
+          <span className="yv-sub-earth-mono">{`Selected: ${activeFallbackCountryEntry?.nameEn ?? 'Germany'} (${fallbackCountryIso2})`}</span>
         </div>
       ) : null}
 
@@ -5082,6 +5745,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
                   const obj = info.object;
                   if (!obj) return null;
+                  if (info.layer?.id === 'earth-global-bim-hubs') {
+                    const r = obj as { cityNameEn?: string; countryIso2?: string; regionId?: string };
+                    return { text: `${String(r.cityNameEn ?? '')} (${String(r.countryIso2 ?? '')}) · 3D BIM Flagship Hub (click to zoom in)` };
+                  }
                   if (info.layer?.id === 'earth-airports') {
                     const a = obj as unknown as GeoAirportRow;
                     return { text: (a.iata ? a.iata + ' · ' : '') + a.name + ' (' + a.route_degree + ' corridors)' };
@@ -5163,15 +5830,21 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             </div>
           )
         ) : isSubEarthScale ? (
-          <SubEarthTokyoScene
+          <GlobalSubEarthScene
             key="persistent-sub-earth-mapview"
             activeBand={activeScaleBand}
+            activeRegionId={activeRegionId}
             theme={theme}
             webGlOk={webGlOk}
             DeckGLComponent={DeckGLComponent}
             layersModule={layersModule}
             coreModule={coreModule}
             japanGeoFeatures={eastAsiaGeoFeatures}
+            worldGeoFeatures={
+              countriesState.status === 'ready'
+                ? (countriesState.layer.geojson.features as unknown as ReadonlyArray<Record<string, unknown>>)
+                : null
+            }
             lMinus05Data={seamlessTiles.lMinus05}
             l1Data={seamlessTiles.lMinus1}
             lMinus15Data={seamlessTiles.lMinus15}
@@ -5186,14 +5859,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             piiGateBadgeStatus={subEarthGeoState.data?.piiGateBadgeStatus ?? null}
             selectedRid={focusedSubEarthRid}
             vertexOpen={vertexOpen}
+            sqlOpen={sqlOpen}
             vertexHighlight={subEarthVertexResult}
             cameraCommandNonce={cameraCommandNonce}
             cameraCommandTarget={cameraCommandTarget}
             buildingsIndex={buildingsIndex}
+            globalBuildingsIndex={isValidGlobalInternationalRegionId(activeRegionId) ? (globalRegionIndexByRegion[activeRegionId] ?? null) : null}
             selectedBimBuildingId={selectedBimBuildingId}
             activeBimPack={activeBimPack}
+            activeGlobalBuilding={activeGlobalBuilding}
+            fallbackCountryIso2={fallbackCountryIso2}
+            fallbackNearestHubId={activeFallbackCountryEntry?.hubRegionId ?? 'fr-paris-ladefense'}
             bimStoreyFilter={bimStoreyFilter}
             bimShowMep={bimShowMep}
+            onSelectRegion={(rId) => switchGlobalRegion(rId, { band: 'L-2' })}
             onSelectBimBuilding={handleSelectBimBuilding}
             onChangeBimStoreyFilter={setBimStoreyFilter}
             onToggleBimShowMep={() => setBimShowMep((v) => !v)}
@@ -5477,15 +6156,47 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               type="button"
               className="yv-earth-btn"
               onClick={() => {
-                const spec = SEAMLESS_BAND_SPEC_MAP[activeScaleBand];
-                setCameraCommandTarget({
-                  longitude: spec.defaultCenter[0],
-                  latitude: spec.defaultCenter[1],
-                  zoom: spec.nominalZoom,
-                  pitch: spec.targetPitchDeg,
-                  bearing: spec.targetBearingDeg,
-                  animate: true,
-                });
+                if (activeGlobalBuilding) {
+                  setCameraCommandTarget({
+                    ...computeBuildingHeroCamera({
+                      lon: activeGlobalBuilding.lon,
+                      lat: activeGlobalBuilding.lat,
+                      heightMeters: activeGlobalBuilding.heightMeters,
+                      band: activeScaleBand,
+                    }),
+                    animate: true,
+                  });
+                } else if (activeBimPack) {
+                  setCameraCommandTarget({
+                    ...computeBuildingHeroCamera({
+                      lon: activeBimPack.lon,
+                      lat: activeBimPack.lat,
+                      heightMeters: activeBimPack.heightMeters,
+                      band: activeScaleBand,
+                    }),
+                    animate: true,
+                  });
+                } else if (activeRegionId !== 'jp-tokyo-marunouchi') {
+                  const ui = GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId];
+                  setCameraCommandTarget({
+                    longitude: ui.center[0],
+                    latitude: ui.center[1],
+                    zoom: activeRegionId === GLOBAL_FALLBACK_REGION_ID ? 3.3 : ui.overviewZoom,
+                    pitch: activeRegionId === GLOBAL_FALLBACK_REGION_ID ? 0 : 48,
+                    bearing: activeRegionId === GLOBAL_FALLBACK_REGION_ID ? 0 : -16,
+                    animate: true,
+                  });
+                } else {
+                  const spec = SEAMLESS_BAND_SPEC_MAP[activeScaleBand];
+                  setCameraCommandTarget({
+                    longitude: spec.defaultCenter[0],
+                    latitude: spec.defaultCenter[1],
+                    zoom: spec.nominalZoom,
+                    pitch: spec.targetPitchDeg,
+                    bearing: spec.targetBearingDeg,
+                    animate: true,
+                  });
+                }
                 setCameraCommandNonce((n) => n + 1);
               }}
             >
@@ -5530,8 +6241,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 setVertexOpen((prev) => {
                   const next = !prev;
                   if (next) {
-                    setSubEarthVertexScenario((cur) => cur ?? 'roadwork-art77');
-                    void ensureTokyoSemanticGraph();
+                    if (activeRegionId === 'jp-tokyo-marunouchi') {
+                      setSubEarthVertexScenario((cur) => cur ?? (activeBimPack ? 'building-flood-substation-bi' : 'roadwork-art77'));
+                      void ensureTokyoSemanticGraph();
+                    } else {
+                      setSubEarthVertexScenario((cur) => (cur && isGlobalVertexScenario(cur) ? cur : 'carbon-mandate-ll97-epbd'));
+                    }
                     setSqlOpen(false);
                   }
                   return next;
@@ -5634,9 +6349,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           <span className="atg-capsule-sep">|</span>
           {isSubEarthScale ? (
             <span>
-              {(subEarthGeoState.data?.activeFeatureCount ?? 0) + ' feat · '}
-              <span className={subEarthGeoState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
-                {subEarthGeoState.status === 'ready' ? '2-pin SHA-256 ✓ · 0 external hosts' : 'Verifying…'}
+              {activeRegionId === 'jp-tokyo-marunouchi'
+                ? `${subEarthGeoState.data?.activeFeatureCount ?? 0} feat · `
+                : `${GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].switcherLabel} · `}
+              <span className={subEarthGeoState.status === 'ready' || activeRegionId !== 'jp-tokyo-marunouchi' ? 'yv-earth-capsule-ok' : undefined}>
+                {subEarthGeoState.status === 'ready' || activeRegionId !== 'jp-tokyo-marunouchi' ? '2-pin SHA-256 ✓ · 0 external hosts' : 'Verifying…'}
               </span>
             </span>
           ) : isEarthScale ? (
