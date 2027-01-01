@@ -47,6 +47,30 @@ import {
   type BuildingsIndexPayload,
   type SingleBuildingBimPackPayload,
 } from '../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
+import {
+  GLOBAL_BUILDING_TWIN_MANIFEST,
+} from '../../ontology/sub-earth/global-building-twin-manifest.mts';
+import {
+  GLOBAL_FALLBACK_REGION_ID,
+  GLOBAL_LIFECYCLE_GRAPH_SCHEMA,
+  GLOBAL_WEATHER_MAX_STALE_SEC,
+  GLOBAL_WEATHER_SCHEMA,
+  assertAllowlistedOpenMeteoUrl,
+  buildOpenMeteoCityUrl,
+  evaluateGlobalCompoundWhatIf,
+  getGlobalRegionDescriptor,
+  isValidGlobalFlagshipRegionId,
+  isValidGlobalInternationalRegionId,
+  normalizeOpenMeteoCityWeather,
+  resolveGlobalRegionForPoint,
+  traverseGlobalBuildingLifecycleGraph,
+  verifyGlobalBlockTwoPin,
+  type Global195CountriesBridgePayload,
+  type GlobalCityWeatherObservation,
+  type GlobalInternationalRegionId,
+  type GlobalRegionPackPayload,
+  type GlobalRegionsManifestPayload,
+} from '../../ontology/sub-earth/global-building-twin-ontology.mts';
 import { createCloudflareEdgeSegmentCache, type EdgeSegmentCache } from './b2-range.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 
@@ -59,10 +83,15 @@ export const SUB_EARTH_BUILDING_BIM_PATH = '/ontology/v1/sub-earth/building-bim'
 export const SUB_EARTH_BUILDING_BIM_PREFIX = '/ontology/v1/sub-earth/building-bim/' as const;
 export const SUB_EARTH_BUILDING_LIFECYCLE_PATH = '/ontology/v1/sub-earth/building-lifecycle' as const;
 export const SUB_EARTH_BUILDING_LIFECYCLE_PREFIX = '/ontology/v1/sub-earth/building-lifecycle/' as const;
+export const SUB_EARTH_REGIONS_MANIFEST_PATH = '/ontology/v1/sub-earth/regions-manifest' as const;
+export const SUB_EARTH_REGION_PREFIX = '/ontology/v1/sub-earth/region/' as const;
+export const SUB_EARTH_GLOBAL_WEATHER_PATH = '/ontology/v1/sub-earth/global-weather' as const;
+export const SUB_EARTH_GLOBAL_WEATHER_PREFIX = '/ontology/v1/sub-earth/global-weather/' as const;
 export const SUB_EARTH_CACHE_CONTROL = 'public, max-age=300' as const;
 export const SUB_EARTH_DYNAMIC_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=600' as const;
 export const SUB_EARTH_DYNAMIC_EDGE_CACHE_TTL_SEC = 300 as const;
 export const SUB_EARTH_JMA_TIMEOUT_MS = 4_500 as const;
+export const SUB_EARTH_OPEN_METEO_TIMEOUT_MS = 4_500 as const;
 
 const HEADER_DYNAMIC_CACHED_AT_MS = 'x-yataverse-sub-earth-dynamic-cached-at';
 const HEADER_DYNAMIC_CACHE_STATUS = 'yataverse-sub-earth-dynamic-cache';
@@ -86,6 +115,7 @@ export interface SubEarthStoreCtx {
     readonly fetchImpl?: typeof fetch;
     readonly realtimeFetchImpl?: typeof fetch;
     readonly jmaFetchImpl?: typeof fetch;
+    readonly openMeteoFetchImpl?: typeof fetch;
     readonly now?: () => Date;
   };
   readonly readDenyInvalid?: boolean;
@@ -103,12 +133,18 @@ const graphCache = new Map<string, SubEarthSemanticGraphPayload>();
 const dynamicSnapshotCache = new Map<string, DynamicUrbanSnapshotPayload>();
 const buildingsIndexCache = new Map<string, BuildingsIndexPayload>();
 const buildingPackCache = new Map<string, SingleBuildingBimPackPayload>();
+const globalRegionsManifestCache = new Map<string, GlobalRegionsManifestPayload>();
+const global195BridgeCache = new Map<string, Global195CountriesBridgePayload>();
+const globalRegionPackCache = new Map<string, GlobalRegionPackPayload>();
 
 export function clearSubEarthGraphCache(): void {
   graphCache.clear();
   dynamicSnapshotCache.clear();
   buildingsIndexCache.clear();
   buildingPackCache.clear();
+  globalRegionsManifestCache.clear();
+  global195BridgeCache.clear();
+  globalRegionPackCache.clear();
 }
 
 export function isSubEarthRoute(pathname: string): boolean {
@@ -120,7 +156,11 @@ export function isSubEarthRoute(pathname: string): boolean {
     || pathname === SUB_EARTH_BUILDING_BIM_PATH
     || pathname.startsWith(SUB_EARTH_BUILDING_BIM_PREFIX)
     || pathname === SUB_EARTH_BUILDING_LIFECYCLE_PATH
-    || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX);
+    || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX)
+    || pathname === SUB_EARTH_REGIONS_MANIFEST_PATH
+    || pathname.startsWith(SUB_EARTH_REGION_PREFIX)
+    || pathname === SUB_EARTH_GLOBAL_WEATHER_PATH
+    || pathname.startsWith(SUB_EARTH_GLOBAL_WEATHER_PREFIX);
 }
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -190,6 +230,54 @@ function resolveJmaFetch(storeCtx?: SubEarthStoreCtx): typeof fetch {
   if (typeof storeCtx?.deps?.realtimeFetchImpl === 'function') return storeCtx.deps.realtimeFetchImpl;
   if (typeof storeCtx?.deps?.fetchImpl === 'function') return storeCtx.deps.fetchImpl;
   return (input, init) => fetch(input, init);
+}
+
+function resolveOpenMeteoFetch(storeCtx?: SubEarthStoreCtx): typeof fetch {
+  if (typeof storeCtx?.deps?.openMeteoFetchImpl === 'function') return storeCtx.deps.openMeteoFetchImpl;
+  if (typeof storeCtx?.deps?.jmaFetchImpl === 'function') return storeCtx.deps.jmaFetchImpl;
+  if (typeof storeCtx?.deps?.realtimeFetchImpl === 'function') return storeCtx.deps.realtimeFetchImpl;
+  if (typeof storeCtx?.deps?.fetchImpl === 'function') return storeCtx.deps.fetchImpl;
+  return (input, init) => fetch(input, init);
+}
+
+async function fetchLiveOpenMeteoWeather(
+  regionId: GlobalInternationalRegionId,
+  fetchFn: typeof fetch,
+  nowMs: number,
+  timeoutMs: number = SUB_EARTH_OPEN_METEO_TIMEOUT_MS,
+): Promise<{ readonly weather: GlobalCityWeatherObservation | null; readonly reason: string | null }> {
+  const region = getGlobalRegionDescriptor(regionId);
+  if (!region) return { weather: null, reason: 'unknown-region' };
+  const safeUrl = assertAllowlistedOpenMeteoUrl(buildOpenMeteoCityUrl(region.center.lat, region.center.lon));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(safeUrl.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'user-agent': 'yataverse-sub-earth-edge/1.0',
+        accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    if (res.status !== 200) {
+      await res.body?.cancel?.().catch(() => {});
+      return { weather: null, reason: 'open-meteo-http-' + res.status };
+    }
+    const raw = JSON.parse(await res.text());
+    const weather = normalizeOpenMeteoCityWeather({
+      regionId,
+      raw,
+      fallbackObservedAt: new Date(nowMs).toISOString(),
+    });
+    if (!weather) return { weather: null, reason: 'open-meteo-empty-observation' };
+    return { weather, reason: null };
+  } catch (err) {
+    return { weather: null, reason: err instanceof Error ? err.message : String(err) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function parseIncludeSemantic(raw: string | null): boolean | null | 'invalid' {
@@ -564,6 +652,333 @@ function dynamicCacheKeyUrl(mode: 'live' | 'pinned'): string {
   return `https://sub-earth-cache.yataverse.internal/v1/dynamic-snapshot/${mode}/${SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.cid}`;
 }
 
+function globalWeatherCacheKeyUrl(regionId: string, mode: 'live' | 'pinned', pinnedCid: string): string {
+  return `https://sub-earth-cache.yataverse.internal/v1/global-weather/${regionId}/${mode}/${pinnedCid}`;
+}
+
+async function loadVerifiedGlobalRegionsManifest(
+  storeCtx?: SubEarthStoreCtx,
+): Promise<
+  | { readonly ok: true; readonly manifest: GlobalRegionsManifestPayload; readonly cid: string; readonly url: string }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const entry = GLOBAL_BUILDING_TWIN_MANIFEST.regionsManifestBlock;
+  const denyRes = checkReadDeny([entry.cid], storeCtx);
+  if (denyRes) return { ok: false, response: denyRes };
+
+  if (!storeCtx?.hasStore || typeof storeCtx.readPublicBlock !== 'function') {
+    return { ok: false, response: failRes(503, 'store-not-configured') };
+  }
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${entry.cid}`;
+  const cached = globalRegionsManifestCache.get(cacheKey);
+  if (cached) {
+    globalRegionsManifestCache.delete(cacheKey);
+    globalRegionsManifestCache.set(cacheKey, cached);
+    return { ok: true, manifest: cached, cid: entry.cid, url: entry.url };
+  }
+
+  const blockRes = await storeCtx.readPublicBlock(entry.cid);
+  if (blockRes.denied && blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid, storeCtx.denyHeaders ?? {}) };
+  }
+  if (blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid) };
+  }
+  if (blockRes.absent || !blockRes.bytes) {
+    return { ok: false, response: failRes(502, 'global-regions-manifest-missing', entry.cid) };
+  }
+
+  let parsed: GlobalRegionsManifestPayload;
+  try {
+    const compressedBytes = blockRes.bytes;
+    const rawBytes = new Uint8Array(fflateGunzipSync(compressedBytes));
+    verifyGlobalBlockTwoPin(compressedBytes, rawBytes, entry, sha256Hex(compressedBytes), sha256Hex(rawBytes));
+    const candidate = JSON.parse(new TextDecoder().decode(rawBytes)) as GlobalRegionsManifestPayload;
+    if (!candidate || !Array.isArray(candidate.regions)) {
+      throw new Error('global-regions-manifest-shape-invalid');
+    }
+    parsed = candidate;
+  } catch (err) {
+    return {
+      ok: false,
+      response: failRes(502, 'global-regions-manifest-verification-failed', err instanceof Error ? err.message : String(err)),
+    };
+  }
+
+  while (globalRegionsManifestCache.size >= GRAPH_CACHE_MAX_ENTRIES) {
+    const oldestKey = globalRegionsManifestCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    globalRegionsManifestCache.delete(oldestKey);
+  }
+  globalRegionsManifestCache.set(cacheKey, parsed);
+  return { ok: true, manifest: parsed, cid: entry.cid, url: entry.url };
+}
+
+async function loadVerifiedGlobal195Bridge(
+  storeCtx?: SubEarthStoreCtx,
+): Promise<
+  | { readonly ok: true; readonly bridge: Global195CountriesBridgePayload; readonly cid: string; readonly url: string }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const entry = GLOBAL_BUILDING_TWIN_MANIFEST.countriesBridgeBlock;
+  const denyRes = checkReadDeny([entry.cid], storeCtx);
+  if (denyRes) return { ok: false, response: denyRes };
+
+  if (!storeCtx?.hasStore || typeof storeCtx.readPublicBlock !== 'function') {
+    return { ok: false, response: failRes(503, 'store-not-configured') };
+  }
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${entry.cid}`;
+  const cached = global195BridgeCache.get(cacheKey);
+  if (cached) {
+    global195BridgeCache.delete(cacheKey);
+    global195BridgeCache.set(cacheKey, cached);
+    return { ok: true, bridge: cached, cid: entry.cid, url: entry.url };
+  }
+
+  const blockRes = await storeCtx.readPublicBlock(entry.cid);
+  if (blockRes.denied && blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid, storeCtx.denyHeaders ?? {}) };
+  }
+  if (blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid) };
+  }
+  if (blockRes.absent || !blockRes.bytes) {
+    return { ok: false, response: failRes(502, 'global-195-bridge-missing', entry.cid) };
+  }
+
+  let parsed: Global195CountriesBridgePayload;
+  try {
+    const compressedBytes = blockRes.bytes;
+    const rawBytes = new Uint8Array(fflateGunzipSync(compressedBytes));
+    verifyGlobalBlockTwoPin(compressedBytes, rawBytes, entry, sha256Hex(compressedBytes), sha256Hex(rawBytes));
+    const candidate = JSON.parse(new TextDecoder().decode(rawBytes)) as Global195CountriesBridgePayload;
+    if (!candidate || !Array.isArray(candidate.countries)) {
+      throw new Error('global-195-bridge-shape-invalid');
+    }
+    parsed = candidate;
+  } catch (err) {
+    return {
+      ok: false,
+      response: failRes(502, 'global-195-bridge-verification-failed', err instanceof Error ? err.message : String(err)),
+    };
+  }
+
+  while (global195BridgeCache.size >= GRAPH_CACHE_MAX_ENTRIES) {
+    const oldestKey = global195BridgeCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    global195BridgeCache.delete(oldestKey);
+  }
+  global195BridgeCache.set(cacheKey, parsed);
+  return { ok: true, bridge: parsed, cid: entry.cid, url: entry.url };
+}
+
+async function loadVerifiedGlobalRegionPack(
+  regionId: GlobalInternationalRegionId,
+  storeCtx?: SubEarthStoreCtx,
+): Promise<
+  | { readonly ok: true; readonly pack: GlobalRegionPackPayload; readonly cid: string; readonly url: string; readonly compressedBytes: number }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const entry = GLOBAL_BUILDING_TWIN_MANIFEST.regionPacks.find((p) => p.regionId === regionId);
+  if (!entry) {
+    return { ok: false, response: failRes(404, 'unknown-region-id', 'no region pack found for: ' + regionId) };
+  }
+  const denyRes = checkReadDeny([entry.cid], storeCtx);
+  if (denyRes) return { ok: false, response: denyRes };
+
+  if (!storeCtx?.hasStore || typeof storeCtx.readPublicBlock !== 'function') {
+    return { ok: false, response: failRes(503, 'store-not-configured') };
+  }
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${entry.cid}`;
+  const cached = globalRegionPackCache.get(cacheKey);
+  if (cached) {
+    globalRegionPackCache.delete(cacheKey);
+    globalRegionPackCache.set(cacheKey, cached);
+    return { ok: true, pack: cached, cid: entry.cid, url: entry.url, compressedBytes: entry.compressedBytes };
+  }
+
+  const blockRes = await storeCtx.readPublicBlock(entry.cid);
+  if (blockRes.denied && blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid, storeCtx.denyHeaders ?? {}) };
+  }
+  if (blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid) };
+  }
+  if (blockRes.absent || !blockRes.bytes) {
+    return { ok: false, response: failRes(502, 'global-region-pack-missing', entry.cid) };
+  }
+
+  let parsed: GlobalRegionPackPayload;
+  try {
+    const compressedBytes = blockRes.bytes;
+    const rawBytes = new Uint8Array(fflateGunzipSync(compressedBytes));
+    verifyGlobalBlockTwoPin(compressedBytes, rawBytes, entry, sha256Hex(compressedBytes), sha256Hex(rawBytes));
+    const candidate = JSON.parse(new TextDecoder().decode(rawBytes)) as GlobalRegionPackPayload;
+    if (!candidate || candidate.regionId !== regionId || !Array.isArray(candidate.buildings)) {
+      throw new Error('global-region-pack-shape-invalid');
+    }
+    parsed = candidate;
+  } catch (err) {
+    return {
+      ok: false,
+      response: failRes(502, 'global-region-pack-verification-failed', err instanceof Error ? err.message : String(err)),
+    };
+  }
+
+  while (globalRegionPackCache.size >= GRAPH_CACHE_MAX_ENTRIES) {
+    const oldestKey = globalRegionPackCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    globalRegionPackCache.delete(oldestKey);
+  }
+  globalRegionPackCache.set(cacheKey, parsed);
+  return { ok: true, pack: parsed, cid: entry.cid, url: entry.url, compressedBytes: entry.compressedBytes };
+}
+
+function parseOptionalFiniteCoord(raw: string | null): number | null | 'invalid' {
+  if (raw === null || raw.trim() === '') return null;
+  const n = Number(raw.trim());
+  if (!Number.isFinite(n)) return 'invalid';
+  return n;
+}
+
+function formatTokyoBuildingBimResponse(
+  loaded: { readonly pack: SingleBuildingBimPackPayload; readonly cid: string; readonly url: string; readonly compressedBytes: number },
+  extra: Record<string, unknown> = {},
+) {
+  const p = loaded.pack;
+  return {
+    ok: true,
+    schema: p.schema,
+    basisCid: loaded.cid,
+    basisUrl: loaded.url,
+    scaleGate: planSingleBuildingLazyBimLoad('L-3', p.buildingId, loaded.compressedBytes),
+    buildingId: p.buildingId,
+    buildingRid: p.buildingRid,
+    phase4BuildingRid: p.phase4BuildingRid,
+    plateauGmlId: p.plateauGmlId,
+    nameJa: p.nameJa,
+    nameEn: p.nameEn,
+    addressJa: p.addressJa,
+    lat: p.lat,
+    lon: p.lon,
+    footprint: p.footprint,
+    heightMeters: p.heightMeters,
+    plateauHeightMeters: p.plateauHeightMeters,
+    floorsAboveGround: p.floorsAboveGround,
+    floorsBelowGround: p.floorsBelowGround,
+    grossFloorAreaSqm: p.grossFloorAreaSqm,
+    completionYear: p.completionYear,
+    structureTypeJa: p.structureTypeJa,
+    usageClass: p.usageClass,
+    zoningCode: p.zoningCode,
+    dhcConnected: p.dhcConnected,
+    frontageRoadRid: p.frontageRoadRid,
+    observedAt: p.observedAt,
+    payloadRetentionMode: p.payloadRetentionMode,
+    commercialOk: p.commercialOk,
+    licenseVerified: p.licenseVerified,
+    piiExcluded: p.piiExcluded,
+    containsNaturalPersonPii: p.containsNaturalPersonPii,
+    containsRawContractText: p.containsRawContractText,
+    publicSummaryOnly: p.publicSummaryOnly,
+    r2Used: p.r2Used,
+    b2BackedOnly: p.b2BackedOnly,
+    proposalOnly: true,
+    grantsAuthority: false,
+    photoSources: p.photoSources,
+    bimStoreys: p.bimStoreys,
+    bimElements: p.bimElements,
+    photoHypothesisResilienceNotes: p.photoHypothesisResilienceNotes,
+    equipmentAssets: p.equipmentAssets,
+    statutoryInspections: p.statutoryInspections,
+    ...extra,
+  };
+}
+
+function formatTokyoBuildingLifecycleResponse(
+  loaded: { readonly pack: SingleBuildingBimPackPayload; readonly cid: string; readonly url: string; readonly compressedBytes: number },
+  maxHops: number,
+  extra: Record<string, unknown> = {},
+) {
+  const p = loaded.pack;
+  const traversal = traverseBuildingLifecycleGraph(p.lifecycleGraph, p.buildingRid, maxHops);
+  if (!traversal) return null;
+  const backupGenHours = p.equipmentAssets.find((e) => e.category === 'backup-generator')?.backupFuelHours ?? 48;
+  const compoundRiskSummary = {
+    proposalOnly: true as const,
+    grantsAuthority: false as const,
+    scenarios: {
+      floodSubstationBi: evaluateBuildingCompoundWhatIf({
+        scenario: 'flood-substation-bi',
+        buildingId: p.buildingId,
+        floodDepthMeters: 0.8,
+        backupGenHours,
+        affectedEquipment: p.equipmentAssets,
+        insurancePolicies: p.insurancePolicies,
+        contracts: p.contracts,
+      }),
+      elevatorRecallOverdueInspection: evaluateBuildingCompoundWhatIf({
+        scenario: 'elevator-recall-overdue-inspection',
+        buildingId: p.buildingId,
+        affectedEquipment: p.equipmentAssets,
+        insurancePolicies: p.insurancePolicies,
+        contracts: p.contracts,
+      }),
+      zebRetrofitValuation: evaluateBuildingCompoundWhatIf({
+        scenario: 'zeb-retrofit-valuation',
+        buildingId: p.buildingId,
+        affectedEquipment: p.equipmentAssets,
+        insurancePolicies: p.insurancePolicies,
+        contracts: p.contracts,
+        capexYen: 120_000_000,
+        expectedNoiDeltaPercent: 0.2,
+      }),
+    },
+  };
+  return {
+    ok: true,
+    schema: BUILDING_LIFECYCLE_GRAPH_SCHEMA,
+    basisCid: loaded.cid,
+    basisUrl: loaded.url,
+    scaleGate: planSingleBuildingLazyBimLoad('L-4', p.buildingId, loaded.compressedBytes),
+    buildingId: p.buildingId,
+    buildingRid: p.buildingRid,
+    phase4BuildingRid: p.phase4BuildingRid,
+    nameJa: p.nameJa,
+    nameEn: p.nameEn,
+    addressJa: p.addressJa,
+    observedAt: p.observedAt,
+    payloadRetentionMode: p.payloadRetentionMode,
+    commercialOk: p.commercialOk,
+    licenseVerified: p.licenseVerified,
+    piiExcluded: p.piiExcluded,
+    containsNaturalPersonPii: p.containsNaturalPersonPii,
+    containsRawContractText: p.containsRawContractText,
+    publicSummaryOnly: p.publicSummaryOnly,
+    r2Used: p.r2Used,
+    b2BackedOnly: p.b2BackedOnly,
+    proposalOnly: true,
+    grantsAuthority: false,
+    domains: {
+      bimStructure: { photoSources: p.photoSources, storeys: p.bimStoreys, elements: p.bimElements, resilienceNotes: p.photoHypothesisResilienceNotes },
+      mepEquipment: p.equipmentAssets,
+      aecSupplyChain: p.aecSupplyChain,
+      landValuationRights: p.ownershipValuation,
+      propertyManagementMaintenance: { parties: p.propertyManagement, statutoryInspections: p.statutoryInspections },
+      tenantOccupancy: p.tenantAnchors,
+      contractsLeasesSla: p.contracts,
+      insuranceHazardPml: p.insurancePolicies,
+      esgStatutes: { certifications: p.esgCertifications, statutes: p.statutes },
+    },
+    traversal,
+    compoundRiskSummary,
+    ...extra,
+  };
+}
+
 export async function handleSubEarth(
   request: Request,
   url: URL,
@@ -929,6 +1344,506 @@ export async function handleSubEarth(
     return new Response(head ? null : body, {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+    });
+  }
+
+  // 2e. GET|HEAD /ontology/v1/sub-earth/regions-manifest (?lat=&lon=&scale=)
+  if (pathname === SUB_EARTH_REGIONS_MANIFEST_PATH) {
+    const lat = parseOptionalFiniteCoord(url.searchParams.get('lat'));
+    const lon = parseOptionalFiniteCoord(url.searchParams.get('lon'));
+    if (lat === 'invalid' || lon === 'invalid') {
+      return failRes(400, 'invalid-spatial-point', 'lat and lon must be finite numbers');
+    }
+    const rawScale = url.searchParams.get('scale');
+    let spatialRoute;
+    try {
+      spatialRoute = resolveGlobalRegionForPoint({ lat, lon, scale: rawScale });
+    } catch (err) {
+      return failRes(400, 'invalid-spatial-router-query', err instanceof Error ? err.message : String(err));
+    }
+
+    const loaded = await loadVerifiedGlobalRegionsManifest(storeCtx);
+    if (!loaded.ok) return loaded.response;
+    const body = JSON.stringify({
+      ok: true,
+      basisCid: loaded.cid,
+      basisUrl: loaded.url,
+      proposalOnly: true,
+      grantsAuthority: false,
+      activeRegionId: spatialRoute.activeRegionId,
+      activeRegion: spatialRoute.activeRegion,
+      matchedKind: spatialRoute.matchedKind,
+      lazySkipped: spatialRoute.lazySkipped,
+      nearestFlagshipRegionId: spatialRoute.nearestFlagshipRegionId,
+      reusesPhase6TokyoBlocks: spatialRoute.reusesPhase6TokyoBlocks,
+      spatialRoute,
+      ...loaded.manifest,
+    });
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+    });
+  }
+
+  // 2f. GET|HEAD /ontology/v1/sub-earth/region/:regionId/{buildings-index|building-bim/:buildingId|building-lifecycle/:buildingId}
+  if (pathname.startsWith(SUB_EARTH_REGION_PREFIX)) {
+    const rest = pathname.slice(SUB_EARTH_REGION_PREFIX.length);
+    const segments = rest.split('/');
+    if (segments.length < 2 || segments.length > 3 || segments.some((s) => s.length === 0)) {
+      return failRes(400, 'invalid-region-route', 'expected /region/:regionId/(buildings-index|building-bim/:buildingId|building-lifecycle/:buildingId)');
+    }
+    let regionId: string;
+    let action: string;
+    let rawBuildingId: string | null = null;
+    try {
+      regionId = decodeURIComponent(segments[0]!);
+      action = decodeURIComponent(segments[1]!);
+      if (segments.length === 3) rawBuildingId = decodeURIComponent(segments[2]!);
+    } catch {
+      return failRes(400, 'invalid-region-route', 'malformed path encoding');
+    }
+
+    if (!BUILDING_SLUG_RE.test(regionId)) {
+      return failRes(400, 'invalid-region-id', 'regionId must be a valid lowercase slug');
+    }
+
+    if (action === 'buildings-index' && segments.length === 2) {
+      if (regionId === 'jp-tokyo-marunouchi') {
+        const loaded = await loadVerifiedBuildingsIndex(storeCtx);
+        if (!loaded.ok) return loaded.response;
+        const body = JSON.stringify({
+          ok: true,
+          regionId: 'jp-tokyo-marunouchi',
+          reusesPhase6TokyoBlocks: true,
+          basisCid: loaded.cid,
+          basisUrl: loaded.url,
+          buildingCount: loaded.index.buildings.length,
+          scaleGatePlanL2: planSingleBuildingLazyBimLoad('L-2', null),
+          proposalOnly: true,
+          grantsAuthority: false,
+          ...loaded.index,
+        });
+        return new Response(head ? null : body, {
+          status: 200,
+          headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+        });
+      }
+      if (regionId === GLOBAL_FALLBACK_REGION_ID) {
+        const loaded = await loadVerifiedGlobal195Bridge(storeCtx);
+        if (!loaded.ok) return loaded.response;
+        const body = JSON.stringify({
+          ok: true,
+          regionId: GLOBAL_FALLBACK_REGION_ID,
+          reusesPhase6TokyoBlocks: false,
+          basisCid: loaded.cid,
+          basisUrl: loaded.url,
+          embedsFullBim: false,
+          buildingCount: 0,
+          buildings: [],
+          proposalOnly: true,
+          grantsAuthority: false,
+          ...loaded.bridge,
+        });
+        return new Response(head ? null : body, {
+          status: 200,
+          headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+        });
+      }
+      if (!isValidGlobalInternationalRegionId(regionId)) {
+        return failRes(404, 'unknown-region-id', 'no region found for: ' + regionId);
+      }
+      const loaded = await loadVerifiedGlobalRegionPack(regionId, storeCtx);
+      if (!loaded.ok) return loaded.response;
+      const body = JSON.stringify({
+        ok: true,
+        regionId,
+        reusesPhase6TokyoBlocks: false,
+        basisCid: loaded.cid,
+        basisUrl: loaded.url,
+        region: loaded.pack.region,
+        observedAt: loaded.pack.observedAt,
+        scaleGate: 'L-2-summary-only',
+        embedsFullBim: false,
+        buildingCount: loaded.pack.buildingsIndex.length,
+        scaleGatePlanL2: planSingleBuildingLazyBimLoad('L-2', null),
+        payloadRetentionMode: loaded.pack.payloadRetentionMode,
+        commercialOk: loaded.pack.commercialOk,
+        licenseVerified: loaded.pack.licenseVerified,
+        piiExcluded: loaded.pack.piiExcluded,
+        containsNaturalPersonPii: loaded.pack.containsNaturalPersonPii,
+        containsRawContractText: loaded.pack.containsRawContractText,
+        r2Used: loaded.pack.r2Used,
+        b2BackedOnly: loaded.pack.b2BackedOnly,
+        proposalOnly: true,
+        grantsAuthority: false,
+        buildings: loaded.pack.buildingsIndex,
+      });
+      return new Response(head ? null : body, {
+        status: 200,
+        headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+      });
+    }
+
+    if (action === 'building-bim' && segments.length === 3) {
+      if (!rawBuildingId || !BUILDING_SLUG_RE.test(rawBuildingId)) {
+        return failRes(400, 'invalid-building-id', 'buildingId must be a valid lowercase slug');
+      }
+      if (regionId === 'jp-tokyo-marunouchi') {
+        if (!isValidPilotBuildingId(rawBuildingId)) {
+          return failRes(404, 'unknown-building-id', 'no Tokyo pilot building found for: ' + rawBuildingId);
+        }
+        const loaded = await loadVerifiedBuildingPack(rawBuildingId, storeCtx);
+        if (!loaded.ok) return loaded.response;
+        const body = JSON.stringify(formatTokyoBuildingBimResponse(loaded, {
+          regionId: 'jp-tokyo-marunouchi',
+          reusesPhase6TokyoBlocks: true,
+        }));
+        return new Response(head ? null : body, {
+          status: 200,
+          headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+        });
+      }
+      if (!isValidGlobalInternationalRegionId(regionId)) {
+        return failRes(404, 'unknown-region-id', 'no flagship region found for: ' + regionId);
+      }
+      const loaded = await loadVerifiedGlobalRegionPack(regionId, storeCtx);
+      if (!loaded.ok) return loaded.response;
+      const b = loaded.pack.buildings.find((item) => item.buildingId === rawBuildingId);
+      if (!b) {
+        return failRes(404, 'unknown-building-id', `building ${rawBuildingId} not found in region ${regionId}`);
+      }
+      const body = JSON.stringify({
+        ok: true,
+        schema: loaded.pack.schema,
+        regionId,
+        reusesPhase6TokyoBlocks: false,
+        basisCid: loaded.cid,
+        basisUrl: loaded.url,
+        scaleGate: planSingleBuildingLazyBimLoad('L-3', b.buildingId, loaded.compressedBytes),
+        buildingId: b.buildingId,
+        buildingRid: b.buildingRid,
+        overtureBuildingId: b.overtureBuildingId,
+        nameEn: b.nameEn,
+        nameLocal: b.nameLocal,
+        address: b.address,
+        lat: b.lat,
+        lon: b.lon,
+        footprint: b.footprint,
+        heightMeters: b.heightMeters,
+        floorsAboveGround: b.floorsAboveGround,
+        floorsBelowGround: b.floorsBelowGround,
+        grossFloorAreaSqm: b.grossFloorAreaSqm,
+        completionYear: b.completionYear,
+        structureTypeEn: b.structureTypeEn,
+        usageClass: b.usageClass,
+        zoningCode: b.zoningCode,
+        districtEnergyConnected: b.districtEnergyConnected,
+        observedAt: b.observedAt,
+        payloadRetentionMode: b.payloadRetentionMode,
+        commercialOk: b.commercialOk,
+        licenseVerified: b.licenseVerified,
+        piiExcluded: b.piiExcluded,
+        containsNaturalPersonPii: b.containsNaturalPersonPii,
+        containsRawContractText: b.containsRawContractText,
+        publicSummaryOnly: b.publicSummaryOnly,
+        r2Used: b.r2Used,
+        b2BackedOnly: b.b2BackedOnly,
+        proposalOnly: true,
+        grantsAuthority: false,
+        photoSources: b.photoSources,
+        bimStoreys: b.bimStoreys,
+        bimElements: b.bimElements,
+        photoHypothesisResilienceNotes: b.photoHypothesisResilienceNotes,
+        equipmentAssets: b.equipmentAssets,
+        statutoryInspections: b.statutoryInspections,
+      });
+      return new Response(head ? null : body, {
+        status: 200,
+        headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+      });
+    }
+
+    if (action === 'building-lifecycle' && segments.length === 3) {
+      if (!rawBuildingId || !BUILDING_SLUG_RE.test(rawBuildingId)) {
+        return failRes(400, 'invalid-building-id', 'buildingId must be a valid lowercase slug');
+      }
+      const maxHops = parseLifecycleMaxHops(url.searchParams.get('maxHops'));
+      if (maxHops === 'invalid') {
+        return failRes(400, 'invalid-max-hops', 'maxHops must be an integer between 1 and 8');
+      }
+      if (regionId === 'jp-tokyo-marunouchi') {
+        if (!isValidPilotBuildingId(rawBuildingId)) {
+          return failRes(404, 'unknown-building-id', 'no Tokyo pilot building found for: ' + rawBuildingId);
+        }
+        const loaded = await loadVerifiedBuildingPack(rawBuildingId, storeCtx);
+        if (!loaded.ok) return loaded.response;
+        const formatted = formatTokyoBuildingLifecycleResponse(loaded, maxHops, {
+          regionId: 'jp-tokyo-marunouchi',
+          reusesPhase6TokyoBlocks: true,
+        });
+        if (!formatted) return failRes(502, 'building-lifecycle-root-missing', loaded.pack.buildingRid);
+        return new Response(head ? null : JSON.stringify(formatted), {
+          status: 200,
+          headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+        });
+      }
+      if (!isValidGlobalInternationalRegionId(regionId)) {
+        return failRes(404, 'unknown-region-id', 'no flagship region found for: ' + regionId);
+      }
+      const loaded = await loadVerifiedGlobalRegionPack(regionId, storeCtx);
+      if (!loaded.ok) return loaded.response;
+      const b = loaded.pack.buildings.find((item) => item.buildingId === rawBuildingId);
+      if (!b) {
+        return failRes(404, 'unknown-building-id', `building ${rawBuildingId} not found in region ${regionId}`);
+      }
+      const traversal = traverseGlobalBuildingLifecycleGraph(b.lifecycleGraph, b.buildingRid, maxHops);
+      if (!traversal) return failRes(502, 'building-lifecycle-root-missing', b.buildingRid);
+      const backupGenHours = b.equipmentAssets.find((e) => e.category === 'backup-generator')?.backupFuelHours ?? 48;
+      const compoundRiskSummary = {
+        proposalOnly: true as const,
+        grantsAuthority: false as const,
+        scenarios: {
+          floodCoastalPowerBi: evaluateGlobalCompoundWhatIf({
+            scenario: 'flood-coastal-power-bi',
+            regionId,
+            buildingId: b.buildingId,
+            hazardSeverityLevel: 0.8,
+            backupGenHours,
+            affectedEquipment: b.equipmentAssets,
+            insurancePolicies: b.insurancePolicies,
+            contracts: b.contracts,
+            statutes: b.statutes,
+          }),
+          liftRecallOverdueInspection: evaluateGlobalCompoundWhatIf({
+            scenario: 'lift-recall-overdue-inspection',
+            regionId,
+            buildingId: b.buildingId,
+            affectedEquipment: b.equipmentAssets,
+            insurancePolicies: b.insurancePolicies,
+            contracts: b.contracts,
+            statutes: b.statutes,
+          }),
+          netzeroCarbonRetrofitCompliance: evaluateGlobalCompoundWhatIf({
+            scenario: 'netzero-carbon-retrofit-compliance',
+            regionId,
+            buildingId: b.buildingId,
+            affectedEquipment: b.equipmentAssets,
+            insurancePolicies: b.insurancePolicies,
+            contracts: b.contracts,
+            statutes: b.statutes,
+          }),
+        },
+      };
+      const body = JSON.stringify({
+        ok: true,
+        schema: GLOBAL_LIFECYCLE_GRAPH_SCHEMA,
+        regionId,
+        reusesPhase6TokyoBlocks: false,
+        basisCid: loaded.cid,
+        basisUrl: loaded.url,
+        scaleGate: planSingleBuildingLazyBimLoad('L-4', b.buildingId, loaded.compressedBytes),
+        buildingId: b.buildingId,
+        buildingRid: b.buildingRid,
+        overtureBuildingId: b.overtureBuildingId,
+        nameEn: b.nameEn,
+        nameLocal: b.nameLocal,
+        address: b.address,
+        observedAt: b.observedAt,
+        payloadRetentionMode: b.payloadRetentionMode,
+        commercialOk: b.commercialOk,
+        licenseVerified: b.licenseVerified,
+        piiExcluded: b.piiExcluded,
+        containsNaturalPersonPii: b.containsNaturalPersonPii,
+        containsRawContractText: b.containsRawContractText,
+        publicSummaryOnly: b.publicSummaryOnly,
+        r2Used: b.r2Used,
+        b2BackedOnly: b.b2BackedOnly,
+        proposalOnly: true,
+        grantsAuthority: false,
+        domains: {
+          bimStructure: { photoSources: b.photoSources, storeys: b.bimStoreys, elements: b.bimElements, resilienceNotes: b.photoHypothesisResilienceNotes },
+          mepEquipment: b.equipmentAssets,
+          aecSupplyChain: b.aecSupplyChain,
+          landValuationRights: b.ownershipValuation,
+          propertyManagementMaintenance: { parties: b.propertyManagement, statutoryInspections: b.statutoryInspections },
+          tenantOccupancy: b.tenantAnchors,
+          contractsLeasesSla: b.contracts,
+          insuranceHazardPml: b.insurancePolicies,
+          esgStatutes: { certifications: b.esgCertifications, statutes: b.statutes },
+        },
+        traversal,
+        compoundRiskSummary,
+      });
+      return new Response(head ? null : body, {
+        status: 200,
+        headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+      });
+    }
+
+    return failRes(404, 'unknown-region-action', 'supported actions: buildings-index, building-bim/:id, building-lifecycle/:id');
+  }
+
+  // 2g. GET|HEAD /ontology/v1/sub-earth/global-weather/:regionId (?mode=pinned)
+  if (pathname === SUB_EARTH_GLOBAL_WEATHER_PATH || pathname.startsWith(SUB_EARTH_GLOBAL_WEATHER_PREFIX)) {
+    const regionId = extractBuildingIdParam(pathname, SUB_EARTH_GLOBAL_WEATHER_PATH, SUB_EARTH_GLOBAL_WEATHER_PREFIX, url)
+      ?? url.searchParams.get('regionId');
+    if (regionId === 'slash' || !regionId || !BUILDING_SLUG_RE.test(regionId)) {
+      return failRes(400, 'invalid-region-id', 'regionId must be a valid lowercase slug');
+    }
+    if (!isValidGlobalFlagshipRegionId(regionId)) {
+      return failRes(404, 'unknown-region-id', 'no flagship weather region found for: ' + regionId);
+    }
+
+    const mode: 'live' | 'pinned' = url.searchParams.get('mode') === 'pinned' ? 'pinned' : 'live';
+    const nowMs = getNowMs(storeCtx);
+    const edgeCache = resolveDynamicEdgeCache(storeCtx);
+    const pinnedPinCid = regionId === 'jp-tokyo-marunouchi'
+      ? SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.cid
+      : GLOBAL_BUILDING_TWIN_MANIFEST.regionPacks.find((p) => p.regionId === regionId)!.cid;
+    const denyRes = checkReadDeny([pinnedPinCid], storeCtx);
+    if (denyRes) return denyRes;
+
+    const key = globalWeatherCacheKeyUrl(regionId, mode, pinnedPinCid);
+    if (edgeCache) {
+      try {
+        const cached = await edgeCache.match(key);
+        if (cached && cached.status === 200) {
+          const cachedAtRaw = cached.headers.get(HEADER_DYNAMIC_CACHED_AT_MS);
+          const cachedAtMs = cachedAtRaw ? Number(cachedAtRaw) : 0;
+          if (Number.isFinite(cachedAtMs) && nowMs - cachedAtMs >= 0 && nowMs - cachedAtMs < SUB_EARTH_DYNAMIC_EDGE_CACHE_TTL_SEC * 1000) {
+            const parsed = JSON.parse(await cached.text()) as Record<string, unknown>;
+            const obsIso = typeof parsed.observedAt === 'string' ? parsed.observedAt : GLOBAL_BUILDING_TWIN_MANIFEST.observedAt;
+            const fm = computeDynamicFreshness(obsIso, nowMs, GLOBAL_WEATHER_MAX_STALE_SEC);
+            const body = JSON.stringify({ ...parsed, ageSec: fm.ageSec, isStale: fm.isStale });
+            return new Response(head ? null : body, {
+              status: 200,
+              headers: {
+                ...JSON_HEADERS,
+                'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+                [HEADER_DYNAMIC_CACHE_STATUS]: 'hit',
+              },
+            });
+          }
+          await cached.body?.cancel?.().catch(() => {});
+        }
+      } catch {
+        // Degrade cleanly on edge cache error.
+      }
+    }
+
+    let weather: GlobalCityWeatherObservation;
+    let freshness: 'live-jma-edge' | 'live-open-meteo-edge' | 'pinned-ipfs-fallback' = 'pinned-ipfs-fallback';
+    let fallbackReason: string | null = mode === 'pinned' ? 'pinned-mode-requested' : null;
+    let pinnedFallbackCid: string;
+    let pinnedFallbackUrl: string;
+
+    if (regionId === 'jp-tokyo-marunouchi') {
+      const loaded = await loadVerifiedDynamicSnapshot(storeCtx);
+      if (!loaded.ok) return loaded.response;
+      pinnedFallbackCid = loaded.cid;
+      pinnedFallbackUrl = loaded.url;
+      let jmaObs = loaded.snapshot.weather;
+      if (mode === 'live') {
+        const liveRes = await fetchLiveJmaWeather(resolveJmaFetch(storeCtx), nowMs);
+        if (liveRes.weather) {
+          jmaObs = liveRes.weather;
+          freshness = 'live-jma-edge';
+          fallbackReason = null;
+        } else {
+          fallbackReason = liveRes.reason ?? 'jma-unavailable';
+        }
+      }
+      weather = {
+        schema: GLOBAL_WEATHER_SCHEMA,
+        rid: jmaObs.rid,
+        regionId: 'jp-tokyo-marunouchi',
+        cityNameEn: 'Tokyo',
+        countryIso2: 'JP',
+        kotobaType: ':weather/GlobalCityObservation',
+        provider: 'jma-www-jma-go-jp',
+        observedAt: jmaObs.observedAt,
+        tempC: jmaObs.tempC,
+        humidityPct: jmaObs.humidityPct,
+        pressureHpa: jmaObs.pressureHpa,
+        precipitationMmH: jmaObs.precipitationMmH,
+        windSpeedMs: jmaObs.windSpeedMs,
+        windDirectionDeg: jmaObs.windDirection16 !== null ? jmaObs.windDirection16 * 22.5 : null,
+        gustMs: jmaObs.gustMs,
+        wmoWeatherCode: null,
+        conditionText: jmaObs.weatherText ?? 'Observed (JMA)',
+        hazardAdvisoryFlag: jmaObs.rainShiftToUndergroundRecommended,
+        epistemicStatus: 'observed',
+        dataOrigin: freshness === 'live-jma-edge' ? 'jma-public-bosai-json' : 'pinned-ipfs-baseline',
+        license: 'Japan Meteorological Agency Public Bosai JSON (www.jma.go.jp)',
+        commercialOk: true,
+        licenseVerified: true,
+        piiExcluded: true,
+        externalBrowserHostsRequired: [],
+        sourceUrl: jmaObs.sourceUrl,
+      };
+    } else {
+      const loaded = await loadVerifiedGlobalRegionPack(regionId, storeCtx);
+      if (!loaded.ok) return loaded.response;
+      pinnedFallbackCid = loaded.cid;
+      pinnedFallbackUrl = loaded.url;
+      weather = loaded.pack.weatherBaseline;
+      if (mode === 'live') {
+        const liveRes = await fetchLiveOpenMeteoWeather(regionId, resolveOpenMeteoFetch(storeCtx), nowMs);
+        if (liveRes.weather) {
+          weather = liveRes.weather;
+          freshness = 'live-open-meteo-edge';
+          fallbackReason = null;
+        } else {
+          fallbackReason = liveRes.reason ?? 'open-meteo-unavailable';
+        }
+      }
+    }
+
+    const fm = computeDynamicFreshness(weather.observedAt, nowMs, GLOBAL_WEATHER_MAX_STALE_SEC);
+    const body = JSON.stringify({
+      ok: true,
+      schema: GLOBAL_WEATHER_SCHEMA,
+      regionId,
+      freshness,
+      observedAt: weather.observedAt,
+      ageSec: fm.ageSec,
+      isStale: fm.isStale,
+      maxStaleSec: GLOBAL_WEATHER_MAX_STALE_SEC,
+      fallbackReason,
+      pinnedFallbackCid,
+      pinnedFallbackUrl,
+      payloadRetentionMode: 'commercial-ok-body',
+      commercialOk: true,
+      licenseVerified: true,
+      piiExcluded: true,
+      r2Used: false,
+      b2BackedOnly: true,
+      externalBrowserHostsRequired: [],
+      weather,
+    });
+
+    if (edgeCache) {
+      try {
+        await edgeCache.put(key, new Response(body, {
+          status: 200,
+          headers: {
+            ...JSON_HEADERS,
+            'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+            [HEADER_DYNAMIC_CACHED_AT_MS]: String(nowMs),
+          },
+        }));
+      } catch {
+        // Best-effort edge cache write.
+      }
+    }
+
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: {
+        ...JSON_HEADERS,
+        'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+        [HEADER_DYNAMIC_CACHE_STATUS]: 'miss',
+      },
     });
   }
 

@@ -26,6 +26,7 @@ import { REALTIME_SNAPSHOT_MANIFEST } from '../realtime/realtime-telemetry-ontol
 import { TOKYO_STATION_SUB_EARTH_MANIFEST } from '../sub-earth/tokyo-station-manifest.mts';
 import { SEAMLESS_MOBILITY_MANIFEST } from '../sub-earth/seamless-mobility-manifest.mts';
 import { BUILDING_BIM_LIFECYCLE_MANIFEST } from '../sub-earth/building-bim-lifecycle-manifest.mts';
+import { GLOBAL_BUILDING_TWIN_MANIFEST } from '../sub-earth/global-building-twin-manifest.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -942,6 +943,43 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: BUILDING_BIM_LIFECYCLE_MANIFEST.indexBlock.cid,
     defaultSqlPreset: 'SELECT buildingId, nameJa, heightMeters, floorsAboveGround, completionYear FROM BuildingBim ORDER BY buildingId LIMIT 10',
   },
+  {
+    domainId: 'sekai-tatemono-bim',
+    rid: 'ri.ontology.yataverse.domain.sekai-tatemono-bim',
+    displayName: 'Worldwide 6-City Building BIM & 195-Country Universal Bridge (sekai-tatemono-bim)',
+    displayNameJa: '世界6都市 建物BIM・195か国ユニバーサル空間ブリッジ',
+    description: 'Worldwide 6 flagship cities (Tokyo Marunouchi reusing Phase 6A without duplication, New York City, London, Paris La Defense, Singapore Marina Bay, Sydney CBD; 18 total BIM buildings) plus a 195-country UN M49 / ISO 3166-1 universal fallback bridge pinned across 7 immutable /ipfs blocks. Crosswalks ISO 19650, IFC 4.3, Brick Schema, UNSPSC v26, ISO 17442 GLEIF LEI (mod-97 verified), Overture Maps H3, SEC CIK/PLUTO, UK BSA 2022/HM Land Registry, INSEE SIRENE/DVF/EU EPBD, ACRA/URA/BCA Green Mark, ABN/NSW Digital Twin/NABERS, and MLIT PLATEAU with live SSRF-allowlisted weather, strict PII/raw-contract exclusion, and Tier 3 kagitaba:// E2EE metadata slots (AWAI-5133).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sub-earth/global-building-twin-manifest.mts',
+    observedAt: GLOBAL_BUILDING_TWIN_MANIFEST.observedAt,
+    entityCount: GLOBAL_BUILDING_TWIN_MANIFEST.regionsManifestBlock.entityCount + GLOBAL_BUILDING_TWIN_MANIFEST.countriesBridgeBlock.entityCount + GLOBAL_BUILDING_TWIN_MANIFEST.regionPacks.reduce((acc, p) => acc + p.entityCount, 0),
+    shardCount: 2 + GLOBAL_BUILDING_TWIN_MANIFEST.regionPacks.length,
+    bytesStored: GLOBAL_BUILDING_TWIN_MANIFEST.regionsManifestBlock.compressedBytes + GLOBAL_BUILDING_TWIN_MANIFEST.countriesBridgeBlock.compressedBytes + GLOBAL_BUILDING_TWIN_MANIFEST.regionPacks.reduce((acc, p) => acc + p.compressedBytes, 0),
+    license: 'Public Official Metadata (GLEIF LEI CC0 / Open-Meteo CC BY 4.0 / UN M49 / ISO 19650 / IFC 4.3 / Brick / UNSPSC v26; commercialOk, piiExcluded=true)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('sekai-tatemono-bim', 'GlobalBuildingBim', 'buildingId', 'nameEn', 'Global flagship building parametric BIM and 9-domain lifecycle pack (:sekai-bim/GlobalBuilding).'), kotobaType: ':sekai-bim/GlobalBuilding' },
+      { ...ot('sekai-tatemono-bim', 'GlobalRegionHub', 'regionId', 'cityNameEn', 'Flagship city hub entry in the global spatial router manifest (:sekai-bim/RegionHub).'), kotobaType: ':sekai-bim/RegionHub' },
+      { ...ot('sekai-tatemono-bim', 'GlobalCrosswalk', 'crosswalkId', 'title', 'ISO 19650, IFC 4.3, Brick, UNSPSC v26, GLEIF LEI, and Overture H3 universal crosswalk (:sekai-bim/Iso19650GleifCrosswalk).'), kotobaType: ':sekai-bim/Iso19650GleifCrosswalk' },
+      { ...ot('sekai-tatemono-bim', 'CountryBridge', 'iso2', 'nameEn', 'One of 195 UN member/observer states mapped to a regional BIM hub (:sekai-bim/CountryBridge).'), kotobaType: ':sekai-bim/CountryBridge' },
+      { ...ot('sekai-tatemono-bim', 'JurisdictionStatuteCrosswalk', 'statuteCrosswalkId', 'title', 'Multi-jurisdiction building safety, carbon, and insurance statute crosswalk (:sekai-bim/StatuteCrosswalk).'), kotobaType: ':sekai-bim/StatuteCrosswalk' },
+      { ...ot('sekai-tatemono-bim', 'GlobalCityWeather', 'regionId', 'cityNameEn', 'Live SSRF-allowlisted city weather observation with 2-pin /ipfs fallback (:weather/GlobalCityObservation).'), kotobaType: ':weather/GlobalCityObservation' },
+    ],
+    linkTypes: [
+      { ...lt('global-bim-reuses-tokyo-pilot', 'sekai-tatemono-bim', 'GlobalBuildingBim', 'tatemono-bim-fudosan', 'BuildingBim', 'extends-tokyo-pilot', 'observed'), kotobaLinkType: ':sekai-bim/extends-tokyo-pilot' },
+      { ...lt('global-bim-maps-195-countries', 'sekai-tatemono-bim', 'CountryBridge', 'sekai', 'Country', 'maps-to-country', 'schema-bridge'), kotobaLinkType: ':sekai-bim/maps-to-country' },
+      { ...lt('global-bim-gleif-lei-corporate', 'sekai-tatemono-bim', 'GlobalBuildingBim', 'corporate', 'CorporateEntity', 'gleif-lei-stakeholder', 'schema-bridge'), kotobaLinkType: ':corp/gleif-lei-stakeholder' },
+      { ...lt('global-bim-overture-geospatial', 'sekai-tatemono-bim', 'GlobalRegionHub', 'geospatial', 'GeoFeature', 'located-in', 'schema-bridge'), kotobaLinkType: ':geo/located-in' },
+      { ...lt('global-bim-statute-in-legal', 'sekai-tatemono-bim', 'JurisdictionStatuteCrosswalk', 'legal', 'Statute', 'article-of', 'schema-bridge'), kotobaLinkType: ':legal/article-of' },
+      { ...lt('global-bim-aec-value-chain', 'sekai-tatemono-bim', 'GlobalBuildingBim', 'value-chain', 'SupplyChainBenchmark', 'aec-lifecycle-chain', 'schema-bridge'), kotobaLinkType: ':vc/aec-chain' },
+      { ...lt('global-bim-realtime-hazard', 'sekai-tatemono-bim', 'GlobalRegionHub', 'realtime-telemetry', 'SeismicEvent', 'hazard-telemetry', 'schema-bridge'), kotobaLinkType: ':realtime/hazard-telemetry' },
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-indexed',
+    queryabilityReason: '7 immutable 2-pin /ipfs/<cid> blocks (1 compact global-regions-manifest <4 KiB gz, 1 195-country UN M49/ISO 3166 bridge, 5 international city packs; Tokyo reuses Phase 6A) served via GET /ontology/v1/sub-earth/{regions-manifest,region/:regionId/buildings-index,region/:regionId/building-bim/:buildingId,region/:regionId/building-lifecycle/:buildingId,global-weather/:regionId} with zero DO migrations, 0-byte inactive-region spatial routing, r2Used=false, and b2BackedOnly=true.',
+    basisCid: GLOBAL_BUILDING_TWIN_MANIFEST.regionsManifestBlock.cid,
+    defaultSqlPreset: 'SELECT regionId, cityNameEn, countryIso2, currency, buildingCount FROM GlobalRegionHub ORDER BY regionId LIMIT 10',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -986,6 +1024,13 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'bim-statute-in-legal', fromDomain: 'tatemono-bim-fudosan', fromType: 'StatuteArticle', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
   { apiName: 'bim-located-in-geospatial', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'located-in', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
   { apiName: 'bim-aec-value-chain', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'value-chain', toType: 'SupplyChainBenchmark', relationKind: 'aec-lifecycle-chain', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'global-bim-reuses-tokyo-pilot', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalBuildingBim', toDomain: 'tatemono-bim-fudosan', toType: 'BuildingBim', relationKind: 'extends-tokyo-pilot', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-maps-195-countries', fromDomain: 'sekai-tatemono-bim', fromType: 'CountryBridge', toDomain: 'sekai', toType: 'Country', relationKind: 'maps-to-country', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-gleif-lei-corporate', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalBuildingBim', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'gleif-lei-stakeholder', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-overture-geospatial', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalRegionHub', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'located-in', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-statute-in-legal', fromDomain: 'sekai-tatemono-bim', fromType: 'JurisdictionStatuteCrosswalk', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-aec-value-chain', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalBuildingBim', toDomain: 'value-chain', toType: 'SupplyChainBenchmark', relationKind: 'aec-lifecycle-chain', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'global-bim-realtime-hazard', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalRegionHub', toDomain: 'realtime-telemetry', toType: 'SeismicEvent', relationKind: 'hazard-telemetry', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

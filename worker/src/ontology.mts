@@ -108,8 +108,12 @@ import {
   SUB_EARTH_BUILDING_LIFECYCLE_PATH,
   SUB_EARTH_BUILDING_LIFECYCLE_PREFIX,
   SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
+  SUB_EARTH_GLOBAL_WEATHER_PATH,
+  SUB_EARTH_GLOBAL_WEATHER_PREFIX,
   SUB_EARTH_OBJECT_PATH,
   SUB_EARTH_OBJECT_PREFIX,
+  SUB_EARTH_REGIONS_MANIFEST_PATH,
+  SUB_EARTH_REGION_PREFIX,
   SUB_EARTH_TILES_MANIFEST_PATH,
   handleSubEarth,
   isSubEarthRoute,
@@ -1185,6 +1189,10 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname.startsWith(SUB_EARTH_BUILDING_BIM_PREFIX)
     || pathname === SUB_EARTH_BUILDING_LIFECYCLE_PATH
     || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX)
+    || pathname === SUB_EARTH_REGIONS_MANIFEST_PATH
+    || pathname.startsWith(SUB_EARTH_REGION_PREFIX)
+    || pathname === SUB_EARTH_GLOBAL_WEATHER_PATH
+    || pathname.startsWith(SUB_EARTH_GLOBAL_WEATHER_PREFIX)
     || pathname === COSMIC_FRAME_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
@@ -1319,6 +1327,9 @@ async function handleOntologyInner(request, url, storeCtx) {
             subEarthBuildingsIndex: SUB_EARTH_BUILDINGS_INDEX_PATH,
             subEarthBuildingBim: SUB_EARTH_BUILDING_BIM_PATH,
             subEarthBuildingLifecycle: SUB_EARTH_BUILDING_LIFECYCLE_PATH,
+            subEarthRegionsManifest: SUB_EARTH_REGIONS_MANIFEST_PATH,
+            subEarthRegion: SUB_EARTH_REGION_PREFIX,
+            subEarthGlobalWeather: SUB_EARTH_GLOBAL_WEATHER_PATH,
             cosmicFrame: '/ontology/v1/cosmic/frame',
             cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
             viewer: '/ontology/viewer',

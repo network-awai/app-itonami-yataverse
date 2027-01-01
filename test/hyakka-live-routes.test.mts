@@ -90,7 +90,7 @@ test('AWAI-4676 / AWAI-5024 registry and catalog promotion', () => {
   assert.equal(entry.entityCount, 3448);
   assert.equal(entry.shardCount, 525);
   assert.equal(entry.bytesStored, 1197462769);
-  assert.equal(domainCatalogSummary().knownShardCount, 1494);
+  assert.equal(domainCatalogSummary().knownShardCount, 1501);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
 });
