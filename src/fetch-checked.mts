@@ -29,6 +29,15 @@ export async function fetchChecked(address: string, init: RequestInit = {}, chec
 }
 
 export function onlyPublicHttps(address: string): void {
+  onlyPublic(address, ['https:']);
+}
+
+/** Also http, for bytes that are checked against a hash afterwards (web seeds of a torrent). */
+export function onlyPublicWeb(address: string): void {
+  onlyPublic(address, ['https:', 'http:']);
+}
+
+function onlyPublic(address: string, protocols: string[]): void {
   const url = new URL(address);
-  if (url.protocol !== 'https:' || isPrivateOrLoopbackHost(url.hostname)) throw new Error(`address refused: ${url.protocol}//${url.hostname}`);
+  if (!protocols.includes(url.protocol) || isPrivateOrLoopbackHost(url.hostname)) throw new Error(`address refused: ${url.protocol}//${url.hostname}`);
 }
