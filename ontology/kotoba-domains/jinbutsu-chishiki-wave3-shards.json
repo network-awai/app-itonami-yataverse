@@ -1,0 +1,2440 @@
+{
+  "schema": "yataverse.kotoba-domains.sharded-readback/v1",
+  "scope": "codex:AWAI-5112",
+  "asOf": "2027-01-01",
+  "collectedAt": "2027-01-01T00:58:59Z",
+  "at": "2027-01-01T01:52:41.727Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "2fafc7a36c7678ec00d03411e22cae0c61ee5825",
+    "primaryPath": "ontology/domains/jinbutsu-chishiki.kotoba",
+    "primarySha256": "1af656ab35fd3bee0cfd9f35492e75e4fb8e32552af3783e3947b5d792176174",
+    "manifestPath": "ontology/domains/jinbutsu-chishiki/manifest.json"
+  },
+  "primary": {
+    "module": "network-awai.apex.domain.jinbutsu-chishiki",
+    "path": "ontology/domains/jinbutsu-chishiki.kotoba",
+    "lines": 3374,
+    "bytes": 1740789,
+    "sha256": "1af656ab35fd3bee0cfd9f35492e75e4fb8e32552af3783e3947b5d792176174",
+    "kotobaCid": "bafyreigeyuzgduatwhwbolhyla2ynjq2ms6hscf5vzor77cxdlb2rrzzwy",
+    "basisCid": "bafyreigwts3bq4ku7e4n4s25imcotxmbjftreoxzq6r2ek26vgx2kejy5e",
+    "receiptCid": "bafyreieqwrhvjb5dhinmbes6iyiga4c2xpmeqicjoqhrv5kqediuh2tuye",
+    "carBytes": 2549040,
+    "readback": "ontology/kotoba-domains/jinbutsu-chishiki.readback.json",
+    "readbackSha256": "31c940ee0d48f582ccacd9d83a06b1cfd331cf3cf9e2ab9187d2940a13ae56e2",
+    "instances": 3165,
+    "classCounts": {
+      "JinbutsuBunya": 8,
+      "Jinbutsu": 392,
+      "Soshiki": 316,
+      "ShozokuKankei": 370,
+      "EikyoFactoid": 448,
+      "JinbutsuShutten": 393,
+      "KenkyuKonkyo": 15,
+      "KouhyouShisanFactoid": 516,
+      "JinbutsuJireki": 707
+    },
+    "wealthBands": {
+      "100m-615m-usd": 57,
+      "30m-100m-usd": 13,
+      "615m-1b-usd": 20,
+      "other-disclosed": 90,
+      "over-1b-usd": 336
+    },
+    "jirekiSample": [
+      {
+        "jirekiId": "jr-shisan-wd-q366102-q366102-1e6837d6",
+        "jinbutsuId": "wd-q366102",
+        "eventKind": "wealth-snapshot",
+        "validAt": "1850-09-02"
+      },
+      {
+        "jirekiId": "jr-shisan-wd-q143247481-q143247481-49875",
+        "jinbutsuId": "wd-q143247481",
+        "eventKind": "wealth-snapshot",
+        "validAt": "1850-09-17"
+      },
+      {
+        "jirekiId": "jr-shisan-wd-q115332288-q115332288-baaf2",
+        "jinbutsuId": "wd-q115332288",
+        "eventKind": "wealth-snapshot",
+        "validAt": "1850-10-13"
+      },
+      {
+        "jirekiId": "jr-shisan-wd-q139042970-q139042970-eeecb",
+        "jinbutsuId": "wd-q139042970",
+        "eventKind": "wealth-snapshot",
+        "validAt": "1850-10-21"
+      },
+      {
+        "jirekiId": "jr-shisan-wd-q140030610-q140030610-fb27b",
+        "jinbutsuId": "wd-q140030610",
+        "eventKind": "wealth-snapshot",
+        "validAt": "1850-10-24"
+      }
+    ],
+    "anomalous0018Or0024Count": 0,
+    "anomalousSub1000ShisanCount": 0,
+    "anomalousSub1000JirekiCount": 0,
+    "forbiddenPropertyCount": 0,
+    "allMatch": true
+  },
+  "shards": [
+    {
+      "shardId": "shard-01",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-01",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-01.kotoba",
+      "lines": 772,
+      "bytes": 414768,
+      "sha256": "16df088a4d4982bfa5a86f0116c4312a10323c42e0be16a6e43ca614ec341c19",
+      "kotobaCid": "bafyreiasv6xyvnazxsxxqvgftsqropklx4inx6kmksxqok7zemv4qujo4a",
+      "basisCid": "bafyreiffrc7yx25tdgdd4lzzyruxcaabndptldhxg3k2bnb5rnxj2cu2qi",
+      "receiptCid": "bafyreigqvhc2fb3ij3ygollnfzo3yooozmy723f26bfr6ugl7t7gylms6i",
+      "carBytes": 3026096,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 753,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 175,
+          "sqlCount": 175,
+          "moduleSha256": "67ef08bee8f36d28b50d7b2f472fd50f3d823e85cb9acf257f7b7d943bf0aecb",
+          "sqlSha256": "67ef08bee8f36d28b50d7b2f472fd50f3d823e85cb9acf257f7b7d943bf0aecb",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 38,
+          "sqlCount": 38,
+          "moduleSha256": "ed08f40411a4b969936a6e2b123efa0449226255e16ba941d7913961353ab243",
+          "sqlSha256": "ed08f40411a4b969936a6e2b123efa0449226255e16ba941d7913961353ab243",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 46,
+          "sqlCount": 46,
+          "moduleSha256": "8f3c2ef4dd3ca4535064916959144585d7c553c4c407e8137fae06953cdba87e",
+          "sqlSha256": "8f3c2ef4dd3ca4535064916959144585d7c553c4c407e8137fae06953cdba87e",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 175,
+          "sqlCount": 175,
+          "moduleSha256": "b96d9e2b4999c1b55b82f622eeef435ba7333a58291d32c221c1171a0911e1de",
+          "sqlSha256": "b96d9e2b4999c1b55b82f622eeef435ba7333a58291d32c221c1171a0911e1de",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 177,
+          "sqlCount": 177,
+          "moduleSha256": "f7be367ebe0059c5cfc1ca17974f6068c2d5bba85865531429657675512125eb",
+          "sqlSha256": "f7be367ebe0059c5cfc1ca17974f6068c2d5bba85865531429657675512125eb",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 142,
+          "sqlCount": 142,
+          "moduleSha256": "1869d079f42d7a8aea5531e5605b95f455874219e241a294852ab6366e38b483",
+          "sqlSha256": "1869d079f42d7a8aea5531e5605b95f455874219e241a294852ab6366e38b483",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "ba9bc7f118d173d995aae39a6e7d96fa63572bb55e2f4227b16bc47d2177a03b",
+          "sqlSha256": "ba9bc7f118d173d995aae39a6e7d96fa63572bb55e2f4227b16bc47d2177a03b",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "7c6cf56d7ccb9570ec180f04e9a3da8e6e1eb4fcf3691050f17fa7c668f87240",
+          "sqlSha256": "7c6cf56d7ccb9570ec180f04e9a3da8e6e1eb4fcf3691050f17fa7c668f87240",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 175,
+        "Soshiki": 38,
+        "ShozokuKankei": 46,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 175,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 177,
+        "JinbutsuJireki": 142
+      },
+      "wealthBands": {
+        "100m-615m-usd": 55,
+        "30m-100m-usd": 4,
+        "other-disclosed": 118
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q105078878-q105078878-3f22a",
+          "jinbutsuId": "wd-q105078878",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1850-12-11"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q104008665-q104008665-58303",
+          "jinbutsuId": "wd-q104008665",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1859"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q102163587-q102163587-f9510",
+          "jinbutsuId": "wd-q102163587",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-07-03"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q107964539-q107964539-b5464",
+          "jinbutsuId": "wd-q107964539",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-07-26"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q102129233-q102129233-78d59",
+          "jinbutsuId": "wd-q102129233",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-08-15"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-02",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-02",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-02.kotoba",
+      "lines": 772,
+      "bytes": 407968,
+      "sha256": "f13979114d508d0c81451279db5ab11a9673fc59714152d6ca8b8759a827bb73",
+      "kotobaCid": "bafyreicgn24n4vncfi3ilxthcpdl2mhpmct3cwjvzus6jgnwqzcsvbxykm",
+      "basisCid": "bafyreicmwi6bkgmno4iym5jxouw2fvtl2vzyrpwoyuueoxu46vpezvkeay",
+      "receiptCid": "bafyreic7iasvfej2kptpqsryktuj6zdfbzzwpngtsvmhtcf53fnbui5jgq",
+      "carBytes": 2994649,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 753,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 153,
+          "sqlCount": 153,
+          "moduleSha256": "8fb587caff0c1f5a6dcf4b89ec1e1f31e247d0fe2e1bd6b2f12609dc85395d50",
+          "sqlSha256": "8fb587caff0c1f5a6dcf4b89ec1e1f31e247d0fe2e1bd6b2f12609dc85395d50",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 60,
+          "sqlCount": 60,
+          "moduleSha256": "8cf3ca6ab7f3f2a7ab45fa717a291aed2ed22602daadf4c14a4dc7b3e8b116fe",
+          "sqlSha256": "8cf3ca6ab7f3f2a7ab45fa717a291aed2ed22602daadf4c14a4dc7b3e8b116fe",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 75,
+          "sqlCount": 75,
+          "moduleSha256": "3a96181ad450c0d7f2e510054f14adace2a0d099bb04e57dd295c2394790722f",
+          "sqlSha256": "3a96181ad450c0d7f2e510054f14adace2a0d099bb04e57dd295c2394790722f",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 153,
+          "sqlCount": 153,
+          "moduleSha256": "c9d2b47583ab0c964760ec7ac2a0de40bc1eba2adba573f7dc8c0b6ea89bd7ef",
+          "sqlSha256": "c9d2b47583ab0c964760ec7ac2a0de40bc1eba2adba573f7dc8c0b6ea89bd7ef",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 155,
+          "sqlCount": 155,
+          "moduleSha256": "2c994fc3631f38f6c8bc157b3d265ca614a22779f435c09f5546e701260ddcbe",
+          "sqlSha256": "2c994fc3631f38f6c8bc157b3d265ca614a22779f435c09f5546e701260ddcbe",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "45e304dd9fdcab82ba15876e43c7c209e7121908883ea1465753b49c47175e0a",
+          "sqlSha256": "45e304dd9fdcab82ba15876e43c7c209e7121908883ea1465753b49c47175e0a",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "9affe5dae4de5e470a28c5d0ff4453213cb0d883d8f06ae3fbdc1c16491be35f",
+          "sqlSha256": "9affe5dae4de5e470a28c5d0ff4453213cb0d883d8f06ae3fbdc1c16491be35f",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "8e678647b24928bdce8de111492e3a5912eac183ce7758e4f61d5ee9e501f4f4",
+          "sqlSha256": "8e678647b24928bdce8de111492e3a5912eac183ce7758e4f61d5ee9e501f4f4",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 153,
+        "Soshiki": 60,
+        "ShozokuKankei": 75,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 153,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 155,
+        "JinbutsuJireki": 157
+      },
+      "wealthBands": {
+        "100m-615m-usd": 34,
+        "30m-100m-usd": 8,
+        "615m-1b-usd": 3,
+        "other-disclosed": 81,
+        "over-1b-usd": 29
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q140827696-q140827696-b408f",
+          "jinbutsuId": "wd-q140827696",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1807-03-23"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q141951605-q141951605-0dc0e",
+          "jinbutsuId": "wd-q141951605",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1850-09-16"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q140387929-q140387929-dc956",
+          "jinbutsuId": "wd-q140387929",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-06-11"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q13219838-q13219838-aac590",
+          "jinbutsuId": "wd-q13219838",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-06-18"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q137362141-q137362141-57600",
+          "jinbutsuId": "wd-q137362141",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-06-19"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-03",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-03",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-03.kotoba",
+      "lines": 766,
+      "bytes": 395505,
+      "sha256": "b9a55d2fe9aa63fa032d91eb7a2acbe5e8cbc50e16abc7943a1f3758af152802",
+      "kotobaCid": "bafyreibvcrpvqdkp4l47pfe2kfs2oddhh5iad6sevmoe4amx2uaie3l7i4",
+      "basisCid": "bafyreieirdl67h7ugzrnud3l5iufulov34gxeqkg2d6thzycnb32qovbla",
+      "receiptCid": "bafyreico53yzt37qjxa7mgt3pgvhn3xw5vowmmg2pqokhp2viycjhyr5ie",
+      "carBytes": 2941689,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 747,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 150,
+          "sqlCount": 150,
+          "moduleSha256": "4bd07f9c1303177b350a3f7ad618dec27bd70be63bb77aa01da7f207f41c0648",
+          "sqlSha256": "4bd07f9c1303177b350a3f7ad618dec27bd70be63bb77aa01da7f207f41c0648",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 69,
+          "sqlCount": 69,
+          "moduleSha256": "ede374502fa51d4ed41eadd0cbc54dd9a090845966968913057cbc7f17241f87",
+          "sqlSha256": "ede374502fa51d4ed41eadd0cbc54dd9a090845966968913057cbc7f17241f87",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 87,
+          "sqlCount": 87,
+          "moduleSha256": "f4c06e34fd0c22b708b0e4e5bafe21c25973fa56b2979d9ea2ebdb3f9dcfbe02",
+          "sqlSha256": "f4c06e34fd0c22b708b0e4e5bafe21c25973fa56b2979d9ea2ebdb3f9dcfbe02",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 150,
+          "sqlCount": 150,
+          "moduleSha256": "9cfa806bd24b3c3470da5088a921a6e51c5bc2a4663c9c391c2b4955c9bcbfc3",
+          "sqlSha256": "9cfa806bd24b3c3470da5088a921a6e51c5bc2a4663c9c391c2b4955c9bcbfc3",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 153,
+          "sqlCount": 153,
+          "moduleSha256": "ec85c07f6282f0498e4a7a6c9fa774a15ad5b501710bd2e75df9fc3bd3faa35a",
+          "sqlSha256": "ec85c07f6282f0498e4a7a6c9fa774a15ad5b501710bd2e75df9fc3bd3faa35a",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 138,
+          "sqlCount": 138,
+          "moduleSha256": "a505f7d9959c7cd3b5e1ff50da903d704475e4c5d9a2c32a645cc09801a78a5b",
+          "sqlSha256": "a505f7d9959c7cd3b5e1ff50da903d704475e4c5d9a2c32a645cc09801a78a5b",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "dbac8c9358f256bdfa00f12f64b0692f4076349101a26a567dcde053d072ecf6",
+          "sqlSha256": "dbac8c9358f256bdfa00f12f64b0692f4076349101a26a567dcde053d072ecf6",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "5c29527069c0c3e6f8a159307b9df839c9676accefd2ae0509ddccc9f8dd0d07",
+          "sqlSha256": "5c29527069c0c3e6f8a159307b9df839c9676accefd2ae0509ddccc9f8dd0d07",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 150,
+        "Soshiki": 69,
+        "ShozokuKankei": 87,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 150,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 153,
+        "JinbutsuJireki": 138
+      },
+      "wealthBands": {
+        "100m-615m-usd": 12,
+        "30m-100m-usd": 7,
+        "615m-1b-usd": 6,
+        "other-disclosed": 53,
+        "over-1b-usd": 75
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q17383802-q17383802-ccd727",
+          "jinbutsuId": "wd-q17383802",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1893-07-26"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q1913720-q1913720-847e9f6",
+          "jinbutsuId": "wd-q1913720",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1912"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q18237084-q18237084-0cc803",
+          "jinbutsuId": "wd-q18237084",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q1739008-org-wd-q860580-ceo-start",
+          "jinbutsuId": "wd-q1739008",
+          "eventKind": "role-start",
+          "validAt": "1998"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q16924425-org-wd-q2749364-ceo-start",
+          "jinbutsuId": "wd-q16924425",
+          "eventKind": "role-start",
+          "validAt": "2000-10"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-04",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-04",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-04.kotoba",
+      "lines": 770,
+      "bytes": 396305,
+      "sha256": "cc3b0bea345dd6446b0d5d7902d5452e70734d02fe5680c1868a601058b08e9b",
+      "kotobaCid": "bafyreiggk73tavcgvygwshz2fsplydwszgr5jnir4gjq7qprlaf2hxmxri",
+      "basisCid": "bafyreia3muc4xiejhyzpwvscrps24umjcmbo4my24g6fluu2acqdr7m7nu",
+      "receiptCid": "bafyreigxtbnzbgx5fx7qf4fdllaoxt7n6epby4mnucm75sgzzkpezk74ti",
+      "carBytes": 2958562,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 751,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "7f3d15ad4c5e1989fc9999a7eed55425271b4bb4b93034d0c7a7d1e27912aaea",
+          "sqlSha256": "7f3d15ad4c5e1989fc9999a7eed55425271b4bb4b93034d0c7a7d1e27912aaea",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 72,
+          "sqlCount": 72,
+          "moduleSha256": "f8f1f7860cc0d62d01f9c6a72769127dc7d5c015f16fdb6c5b702977d8abdb6c",
+          "sqlSha256": "f8f1f7860cc0d62d01f9c6a72769127dc7d5c015f16fdb6c5b702977d8abdb6c",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 82,
+          "sqlCount": 82,
+          "moduleSha256": "df7c4034d4d04e8f5197bcdc9d057011fe30ab08d6fb848ec2469764c85ee9ce",
+          "sqlSha256": "df7c4034d4d04e8f5197bcdc9d057011fe30ab08d6fb848ec2469764c85ee9ce",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "312a21d330e086d5d2e714a12771debba67398403091a1d365505a0efe27aafd",
+          "sqlSha256": "312a21d330e086d5d2e714a12771debba67398403091a1d365505a0efe27aafd",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "9ffbd4a92ee5a3b9e7c2a530cbe8677141135f9a29a4f4e728c953c92ebdb874",
+          "sqlSha256": "9ffbd4a92ee5a3b9e7c2a530cbe8677141135f9a29a4f4e728c953c92ebdb874",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 126,
+          "sqlCount": 126,
+          "moduleSha256": "af1d12623fb96f60aec451837820d5792bee9612eaef74082081c53aeb4b3314",
+          "sqlSha256": "af1d12623fb96f60aec451837820d5792bee9612eaef74082081c53aeb4b3314",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "373908b1872c3292f7c23d63ffdf25c71550a7e00b1b75b04bbefae9a59ca1d6",
+          "sqlSha256": "373908b1872c3292f7c23d63ffdf25c71550a7e00b1b75b04bbefae9a59ca1d6",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "a0c372c1e0370063bc3ab4c1e1445921673b7a87b53321347b02c6ff9253b950",
+          "sqlSha256": "a0c372c1e0370063bc3ab4c1e1445921673b7a87b53321347b02c6ff9253b950",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 157,
+        "Soshiki": 72,
+        "ShozokuKankei": 82,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 157,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 157,
+        "JinbutsuJireki": 126
+      },
+      "wealthBands": {
+        "100m-615m-usd": 11,
+        "30m-100m-usd": 6,
+        "other-disclosed": 65,
+        "over-1b-usd": 75
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q20760558-q20760558-20b4dd",
+          "jinbutsuId": "wd-q20760558",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q23989278-q23989278-79c242",
+          "jinbutsuId": "wd-q23989278",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q24206088-org-wd-q518624-executive-start",
+          "jinbutsuId": "wd-q24206088",
+          "eventKind": "role-start",
+          "validAt": "1958"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q21175252-org-wd-q7936440-ceo-start",
+          "jinbutsuId": "wd-q21175252",
+          "eventKind": "role-start",
+          "validAt": "2000"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q23939847-org-wd-q757307-ceo-start",
+          "jinbutsuId": "wd-q23939847",
+          "eventKind": "role-start",
+          "validAt": "2002"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-05",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-05",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-05.kotoba",
+      "lines": 771,
+      "bytes": 401340,
+      "sha256": "2f89a96b830b11fed6056bfd620889af4970ef54a5eca0a9fc9807f62aadfb1f",
+      "kotobaCid": "bafyreienhdgyeafof5rno7xa7bh4adcyvalchucgb4ajftduvhfpvpxhc4",
+      "basisCid": "bafyreidemfaq4rjqeoafikeycbk57p2rgyzztv4zbti6mvhwuc36d7mch4",
+      "receiptCid": "bafyreihqpaz5lmkwpbvjlqm6gjynmvn444miilqpmxmnl552elzmugnrbu",
+      "carBytes": 2975941,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 751,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "06afb9d4d696c691ae673467030b44ec6ed65eddf5ac2e6ac677cf7f67302a41",
+          "sqlSha256": "06afb9d4d696c691ae673467030b44ec6ed65eddf5ac2e6ac677cf7f67302a41",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 59,
+          "sqlCount": 59,
+          "moduleSha256": "f4f01ce9cc6b44e9f1cf04af05a507b9c1b0e08503858de467cbda767faf1109",
+          "sqlSha256": "f4f01ce9cc6b44e9f1cf04af05a507b9c1b0e08503858de467cbda767faf1109",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 72,
+          "sqlCount": 72,
+          "moduleSha256": "9f04a7d1bb4d7e6284a8332496dab662b47683d274d22e976af049cc7327ad58",
+          "sqlSha256": "9f04a7d1bb4d7e6284a8332496dab662b47683d274d22e976af049cc7327ad58",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "8265d27b8829bf400a8cf66f2a01630aa24ba23faa9d487f193d09e39e8196a3",
+          "sqlSha256": "8265d27b8829bf400a8cf66f2a01630aa24ba23faa9d487f193d09e39e8196a3",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "6f623b0d72b03e42b39334d404966271e3d28f6ab546ac9f6189e06c944ec2da",
+          "sqlSha256": "6f623b0d72b03e42b39334d404966271e3d28f6ab546ac9f6189e06c944ec2da",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 157,
+          "sqlCount": 157,
+          "moduleSha256": "ebe6152970708199418d9aa6318fbaaba832cb76fa50f41249de00b0f80a0701",
+          "sqlSha256": "ebe6152970708199418d9aa6318fbaaba832cb76fa50f41249de00b0f80a0701",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 148,
+          "sqlCount": 148,
+          "moduleSha256": "2a3ff9c7ed5b38748c76683db0060db7149d42e632a92eccd4be4c8c88d5ebb1",
+          "sqlSha256": "2a3ff9c7ed5b38748c76683db0060db7149d42e632a92eccd4be4c8c88d5ebb1",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "0aa98297bc5248ff7b78be1f4ecf6448182005b094c53ff9b9a7a00fdb838545",
+          "sqlSha256": "0aa98297bc5248ff7b78be1f4ecf6448182005b094c53ff9b9a7a00fdb838545",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "395261e1641e32ee96412eb1b60f53d2733a381e88c9ada6ab9a8955ae5e471f",
+          "sqlSha256": "395261e1641e32ee96412eb1b60f53d2733a381e88c9ada6ab9a8955ae5e471f",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 157,
+        "Soshiki": 59,
+        "ShozokuKankei": 72,
+        "EikyoFactoid": 1,
+        "JinbutsuShutten": 157,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 157,
+        "JinbutsuJireki": 148
+      },
+      "wealthBands": {
+        "100m-615m-usd": 12,
+        "30m-100m-usd": 4,
+        "615m-1b-usd": 6,
+        "other-disclosed": 41,
+        "over-1b-usd": 94
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q26702-q26702-064db467-",
+          "jinbutsuId": "wd-q26702",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1642-12-04"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q266119-q266119-7b562c87",
+          "jinbutsuId": "wd-q266119",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1816-05-03"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q27661808-q27661808-e5fa5d",
+          "jinbutsuId": "wd-q27661808",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1832"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q2665468-q2665468-591c6ea",
+          "jinbutsuId": "wd-q2665468",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1931"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q257217-q257217-f2fb761c",
+          "jinbutsuId": "wd-q257217",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1975"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-06",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-06",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-06.kotoba",
+      "lines": 772,
+      "bytes": 390738,
+      "sha256": "a673fd19e645be3ebe42553f7ec703f4f768ccc5b3b54afe802711b86900378b",
+      "kotobaCid": "bafyreie424t3l5k4pqbqj4epgyw3neyidr7peqotssxdx7oxdziovf4lrq",
+      "basisCid": "bafyreihdwo3lcvgkpmtuubmgzxx24xihesarm5k2y4ilohrn4kmgwuptoq",
+      "receiptCid": "bafyreiakbqzzaphazeviy4xngskvwbk55dirt7hu7vw6j6j4svph5iha3m",
+      "carBytes": 2928399,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 753,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 134,
+          "sqlCount": 134,
+          "moduleSha256": "da8002febdf310e129f9535ac565d43098ca5f96e44f86e2189078c097cfa43e",
+          "sqlSha256": "da8002febdf310e129f9535ac565d43098ca5f96e44f86e2189078c097cfa43e",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 102,
+          "sqlCount": 102,
+          "moduleSha256": "f9e191d157980b94800600d6169c0ebe464e14eb2a7e35a8383a9e0d65aa2dc1",
+          "sqlSha256": "f9e191d157980b94800600d6169c0ebe464e14eb2a7e35a8383a9e0d65aa2dc1",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 116,
+          "sqlCount": 116,
+          "moduleSha256": "223972940966dc68f8f07d4f1e42c21dfbcb6412423f0162dcbf9375f1095eb6",
+          "sqlSha256": "223972940966dc68f8f07d4f1e42c21dfbcb6412423f0162dcbf9375f1095eb6",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 134,
+          "sqlCount": 134,
+          "moduleSha256": "6e8ea33daf55aaa6e9b82968d9fa6be98f382bca5b0bbd86302cf410857ae6fe",
+          "sqlSha256": "6e8ea33daf55aaa6e9b82968d9fa6be98f382bca5b0bbd86302cf410857ae6fe",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 136,
+          "sqlCount": 136,
+          "moduleSha256": "0f715d6207e5c98556bad3af38f6e1296aa8dd12104588dbe04e66cf3856d403",
+          "sqlSha256": "0f715d6207e5c98556bad3af38f6e1296aa8dd12104588dbe04e66cf3856d403",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 131,
+          "sqlCount": 131,
+          "moduleSha256": "fe2688688f28e739369afe9b8b1c1da6461ed47a37e2449934c4b94bc289b996",
+          "sqlSha256": "fe2688688f28e739369afe9b8b1c1da6461ed47a37e2449934c4b94bc289b996",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "62557a704fb211f1da24ab732c7170f14b9bc5fc7d5a6543cf33ee2fac524042",
+          "sqlSha256": "62557a704fb211f1da24ab732c7170f14b9bc5fc7d5a6543cf33ee2fac524042",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "6c3b7bb1cd939c442a941016a60c29ce0f5096bb2db18bc8938b7035331b23fa",
+          "sqlSha256": "6c3b7bb1cd939c442a941016a60c29ce0f5096bb2db18bc8938b7035331b23fa",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 134,
+        "Soshiki": 102,
+        "ShozokuKankei": 116,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 134,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 136,
+        "JinbutsuJireki": 131
+      },
+      "wealthBands": {
+        "100m-615m-usd": 19,
+        "30m-100m-usd": 3,
+        "615m-1b-usd": 5,
+        "other-disclosed": 18,
+        "over-1b-usd": 91
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q3489146-q3489146-986b258",
+          "jinbutsuId": "wd-q3489146",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q316706-q316706-69bb6611",
+          "jinbutsuId": "wd-q316706",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1965"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q3181733-org-wd-q160302-executive-start",
+          "jinbutsuId": "wd-q3181733",
+          "eventKind": "role-start",
+          "validAt": "1986-10-01"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q4096251-org-wd-q2578125-executive-start",
+          "jinbutsuId": "wd-q4096251",
+          "eventKind": "role-start",
+          "validAt": "1987"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q321125-org-wd-q1411292-executive-start",
+          "jinbutsuId": "wd-q321125",
+          "eventKind": "role-start",
+          "validAt": "1988"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-07",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-07",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-07.kotoba",
+      "lines": 771,
+      "bytes": 394803,
+      "sha256": "1861d9c52e601dc9803112db68c43ca55a30ac4d9fee5651ce87b5f32cfe34fb",
+      "kotobaCid": "bafyreigxa6yzi3x6qpcb4rtniojqiw2fve5xqbvbyze35ogblrdxrp7pfi",
+      "basisCid": "bafyreihknhehcugizoi3snufnzjwx2dkwjo7yq2x3pqvkdhc4yl52wb2qe",
+      "receiptCid": "bafyreie5uhrf4u4pb7xdxmmbvpcqegbjam2nk5gj223tt7iacmk2nivi5e",
+      "carBytes": 2950837,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 751,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 147,
+          "sqlCount": 147,
+          "moduleSha256": "9ce3ab378f1185830e66473c8e460e695c763f2f6e3efa1bff57b9421d808507",
+          "sqlSha256": "9ce3ab378f1185830e66473c8e460e695c763f2f6e3efa1bff57b9421d808507",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 76,
+          "sqlCount": 76,
+          "moduleSha256": "3290c24f78cd7dfb82a7383a9eb58deee703a522fdda566cff16cb2a0b39c8cd",
+          "sqlSha256": "3290c24f78cd7dfb82a7383a9eb58deee703a522fdda566cff16cb2a0b39c8cd",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 87,
+          "sqlCount": 87,
+          "moduleSha256": "535bd16b2d500498c43bf0994b07d8e41d62c22f070662c8547f7da8e4e93002",
+          "sqlSha256": "535bd16b2d500498c43bf0994b07d8e41d62c22f070662c8547f7da8e4e93002",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 2,
+          "sqlCount": 2,
+          "moduleSha256": "021a8e2d57ccba3d2ff3181b8845ca82a6ab1e29a73caed1832ccf4b81afcbfe",
+          "sqlSha256": "021a8e2d57ccba3d2ff3181b8845ca82a6ab1e29a73caed1832ccf4b81afcbfe",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 147,
+          "sqlCount": 147,
+          "moduleSha256": "6133dc7bb204b6d2318b7192417b66bfe7b59b3c70d6ec44f86dc96aa51f82cb",
+          "sqlSha256": "6133dc7bb204b6d2318b7192417b66bfe7b59b3c70d6ec44f86dc96aa51f82cb",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 147,
+          "sqlCount": 147,
+          "moduleSha256": "0bfd81052896ae53e250b1f772418ab70b9cfc210d69c17f2b677cf8e1e247cf",
+          "sqlSha256": "0bfd81052896ae53e250b1f772418ab70b9cfc210d69c17f2b677cf8e1e247cf",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 145,
+          "sqlCount": 145,
+          "moduleSha256": "d651bd3cdb6cff8e56a95cf535fe92263e2f88f47138354cf40bad121aa84de6",
+          "sqlSha256": "d651bd3cdb6cff8e56a95cf535fe92263e2f88f47138354cf40bad121aa84de6",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "11d0fbc2a7efd155337bc29e3dd20cb11d014d1d98d348ca7245047d2f477d4c",
+          "sqlSha256": "11d0fbc2a7efd155337bc29e3dd20cb11d014d1d98d348ca7245047d2f477d4c",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "6b85b3cc5448bb979628db7454ed58ed32469167e8b06969a51ef40da2c71402",
+          "sqlSha256": "6b85b3cc5448bb979628db7454ed58ed32469167e8b06969a51ef40da2c71402",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 147,
+        "Soshiki": 76,
+        "ShozokuKankei": 87,
+        "EikyoFactoid": 2,
+        "JinbutsuShutten": 147,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 147,
+        "JinbutsuJireki": 145
+      },
+      "wealthBands": {
+        "100m-615m-usd": 22,
+        "30m-100m-usd": 2,
+        "615m-1b-usd": 2,
+        "other-disclosed": 33,
+        "over-1b-usd": 88
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q47501847-q47501847-d175f8",
+          "jinbutsuId": "wd-q47501847",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1631"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q4720248-q4720248-ab2457e",
+          "jinbutsuId": "wd-q4720248",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1851-01-02"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q4786507-q4786507-08c50b5",
+          "jinbutsuId": "wd-q4786507",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-07-11"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q4353489-q4353489-78aa396",
+          "jinbutsuId": "wd-q4353489",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q4709637-q4709637-b03748d",
+          "jinbutsuId": "wd-q4709637",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-08",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-08",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-08.kotoba",
+      "lines": 766,
+      "bytes": 401495,
+      "sha256": "ac7bd3366601ba44ed4c3086cb08aacaf8b32f0086d4c6bd5a496e9dcf119252",
+      "kotobaCid": "bafyreibmt5h3aiuwte5rdxic3zyguwa4i5pr2igslxp5sbjily74qc5feu",
+      "basisCid": "bafyreidjueqv4ff433vcvhhxbmer7jb6blvivnx4szq7btxkmme26omyiy",
+      "receiptCid": "bafyreia2gpszsg2swxdc4mdvlrt4wi6ziip32nkknwrr7oiuvbdsg5pkum",
+      "carBytes": 2973204,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 747,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 155,
+          "sqlCount": 155,
+          "moduleSha256": "3749b23d0b7914cd8cfc338877da5353e6c54fa7dc1f0f829a479f44c11ff443",
+          "sqlSha256": "3749b23d0b7914cd8cfc338877da5353e6c54fa7dc1f0f829a479f44c11ff443",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 50,
+          "sqlCount": 50,
+          "moduleSha256": "00080f7a3ab3cbeb540ceb9de4f0083c6d696071d3c39bff41a49e083cd57d76",
+          "sqlSha256": "00080f7a3ab3cbeb540ceb9de4f0083c6d696071d3c39bff41a49e083cd57d76",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 70,
+          "sqlCount": 70,
+          "moduleSha256": "f1b92c42e43014b79d58e8b20d205671368ee4c4393ce6707f0e84d06bb8166c",
+          "sqlSha256": "f1b92c42e43014b79d58e8b20d205671368ee4c4393ce6707f0e84d06bb8166c",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 155,
+          "sqlCount": 155,
+          "moduleSha256": "d742ec6e32c8ef8f374156da276c658b09445fbbfe1ecd75cd45d9673d9ae958",
+          "sqlSha256": "d742ec6e32c8ef8f374156da276c658b09445fbbfe1ecd75cd45d9673d9ae958",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 155,
+          "sqlCount": 155,
+          "moduleSha256": "da701239ea137f0e3837de7741caffb1e38bbdabbaaed17fd3ec8bba6950cfb3",
+          "sqlSha256": "da701239ea137f0e3837de7741caffb1e38bbdabbaaed17fd3ec8bba6950cfb3",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 162,
+          "sqlCount": 162,
+          "moduleSha256": "d9e5c4b7e703ce02f85dd354f0ed49f28815e81bd83ac9915dad744161e9d6d3",
+          "sqlSha256": "d9e5c4b7e703ce02f85dd354f0ed49f28815e81bd83ac9915dad744161e9d6d3",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "de326ff180ac0e2ce1ac54426da21248532b32fe30f27323f959b099d69d6bcc",
+          "sqlSha256": "de326ff180ac0e2ce1ac54426da21248532b32fe30f27323f959b099d69d6bcc",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "c7336ee8b485733daac94fbc2d72ef9e3fbe4d9a2cfbf2fffb5973c4deabed7f",
+          "sqlSha256": "c7336ee8b485733daac94fbc2d72ef9e3fbe4d9a2cfbf2fffb5973c4deabed7f",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 155,
+        "Soshiki": 50,
+        "ShozokuKankei": 70,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 155,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 155,
+        "JinbutsuJireki": 162
+      },
+      "wealthBands": {
+        "100m-615m-usd": 8,
+        "615m-1b-usd": 2,
+        "other-disclosed": 74,
+        "over-1b-usd": 71
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-aff-wd-q5591837-org-wd-q52912-executive-start",
+          "jinbutsuId": "wd-q5591837",
+          "eventKind": "role-start",
+          "validAt": "1887"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q5231532-q5231532-c5f5e42",
+          "jinbutsuId": "wd-q5231532",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q53626-q53626-4555f79b-",
+          "jinbutsuId": "wd-q53626",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q5371267-q5371267-24fa272",
+          "jinbutsuId": "wd-q5371267",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q5553846-q5553846-8206ffb",
+          "jinbutsuId": "wd-q5553846",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1930"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-09",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-09",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-09.kotoba",
+      "lines": 771,
+      "bytes": 404092,
+      "sha256": "933597b7af23d6d41519bc85c576ff617a0837110ab0d5bb704ccae880b16384",
+      "kotobaCid": "bafyreibew4fd236pp7t55svibjsqdb7wdfu6ri3bn23diws2jhn45ctsyi",
+      "basisCid": "bafyreibkzwuisqt44r6zdbhgbrfbtskiigbqkwcsgc3lglpfhgmfjpkwyy",
+      "receiptCid": "bafyreifnfvh4rxlz25ntvzef2atiq3xwlgkd37vtvrsbpd7c554gqk5k6q",
+      "carBytes": 2993322,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 752,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 162,
+          "sqlCount": 162,
+          "moduleSha256": "d4ed7f9e7ca75248df967f4fa7990827ff038ef22e89e687ea02c70e26dbc689",
+          "sqlSha256": "d4ed7f9e7ca75248df967f4fa7990827ff038ef22e89e687ea02c70e26dbc689",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 48,
+          "sqlCount": 48,
+          "moduleSha256": "8fe7a55d0bd478489cc148f93dac1b4999cfe52cdae55c82885366a56a581353",
+          "sqlSha256": "8fe7a55d0bd478489cc148f93dac1b4999cfe52cdae55c82885366a56a581353",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 57,
+          "sqlCount": 57,
+          "moduleSha256": "45e35053347bd51741031047906b57ab240e6653b0da4ae6050eeafd7d363e92",
+          "sqlSha256": "45e35053347bd51741031047906b57ab240e6653b0da4ae6050eeafd7d363e92",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 162,
+          "sqlCount": 162,
+          "moduleSha256": "adb15b6012aca8dd00dbc6b2710af45673ad6d127df59c78bf575b12596d123f",
+          "sqlSha256": "adb15b6012aca8dd00dbc6b2710af45673ad6d127df59c78bf575b12596d123f",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 164,
+          "sqlCount": 164,
+          "moduleSha256": "ffd552539044e0abd54ae47295ea72ebcb47dfcfe487ba1eca1136a72e2b9379",
+          "sqlSha256": "ffd552539044e0abd54ae47295ea72ebcb47dfcfe487ba1eca1136a72e2b9379",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 159,
+          "sqlCount": 159,
+          "moduleSha256": "b7f684f9ae9f03499394820e8f82248101bbc239e99688d469846c8bf037d064",
+          "sqlSha256": "b7f684f9ae9f03499394820e8f82248101bbc239e99688d469846c8bf037d064",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "0bb038bd17af45fc5fd3577a69f6f37c40533ce07db357f93d84c5f82f99c588",
+          "sqlSha256": "0bb038bd17af45fc5fd3577a69f6f37c40533ce07db357f93d84c5f82f99c588",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "7e52dc0201c3218102626b0856188a4aeab3fcefc48fc2c167334d55f338342d",
+          "sqlSha256": "7e52dc0201c3218102626b0856188a4aeab3fcefc48fc2c167334d55f338342d",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 162,
+        "Soshiki": 48,
+        "ShozokuKankei": 57,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 162,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 164,
+        "JinbutsuJireki": 159
+      },
+      "wealthBands": {
+        "100m-615m-usd": 13,
+        "30m-100m-usd": 2,
+        "615m-1b-usd": 3,
+        "other-disclosed": 104,
+        "over-1b-usd": 42
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q6246023-q6246023-a8c5f53",
+          "jinbutsuId": "wd-q6246023",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1870-07-06"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q6281736-q6281736-f14938c",
+          "jinbutsuId": "wd-q6281736",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1870-08-09"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q6039746-q6039746-7b70c89",
+          "jinbutsuId": "wd-q6039746",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1882-08-28"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q6011346-org-wd-q10416931-executive-start",
+          "jinbutsuId": "wd-q6011346",
+          "eventKind": "role-start",
+          "validAt": "1890"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q63089400-q63089400-8c4a4f",
+          "jinbutsuId": "wd-q63089400",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1919"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-10",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-10",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-10.kotoba",
+      "lines": 773,
+      "bytes": 410444,
+      "sha256": "989ef0cc352c0769d34219f0cc1eb207f82d5d068cd326f7a372988b868b1c29",
+      "kotobaCid": "bafyreiacvoe7gsgyqoiwaxf6asuiryrh6fio5artldsl3yo6oqjumyv7ce",
+      "basisCid": "bafyreigasdl4fanr56nquxyiviaui6f65dnikkp3w5kbkggauy5tkvdevm",
+      "receiptCid": "bafyreidksaepcpgetyjjf32px7udmnlakt7lutm7kjfcjog6qgqpyuiblm",
+      "carBytes": 3016295,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 754,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 172,
+          "sqlCount": 172,
+          "moduleSha256": "d6031c90275ae96c0c04d8c03703e70ba6317c66c2e91f25cf9e3c85b09c9147",
+          "sqlSha256": "d6031c90275ae96c0c04d8c03703e70ba6317c66c2e91f25cf9e3c85b09c9147",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 27,
+          "sqlCount": 27,
+          "moduleSha256": "cd6b3c7adc15cd0cd9edf43700dccd55754275c869b4fc58e8ab71d326aa79f6",
+          "sqlSha256": "cd6b3c7adc15cd0cd9edf43700dccd55754275c869b4fc58e8ab71d326aa79f6",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 39,
+          "sqlCount": 39,
+          "moduleSha256": "b1ba7aa656a4931a349dca017afb5099e49410401b16ec7ddfed7879abce2985",
+          "sqlSha256": "b1ba7aa656a4931a349dca017afb5099e49410401b16ec7ddfed7879abce2985",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 172,
+          "sqlCount": 172,
+          "moduleSha256": "eff9660bf98ca90c56210e8b2e0285ca6adcfffcfb7b67d334c12c7b9bff73a6",
+          "sqlSha256": "eff9660bf98ca90c56210e8b2e0285ca6adcfffcfb7b67d334c12c7b9bff73a6",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 173,
+          "sqlCount": 173,
+          "moduleSha256": "d09694f53393d5e7e27573585039fcaf477a4c03f801ddfc6a60cbcca3f6cdc4",
+          "sqlSha256": "d09694f53393d5e7e27573585039fcaf477a4c03f801ddfc6a60cbcca3f6cdc4",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 171,
+          "sqlCount": 171,
+          "moduleSha256": "e1a48f14217a3833c640a3d5682c147a28d79c832f82db4eb3372d167571723f",
+          "sqlSha256": "e1a48f14217a3833c640a3d5682c147a28d79c832f82db4eb3372d167571723f",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "06f1056fa28b77995b291d0cb36bf720b931b8553cf6a3f17c0a9fe6ed84b375",
+          "sqlSha256": "06f1056fa28b77995b291d0cb36bf720b931b8553cf6a3f17c0a9fe6ed84b375",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "eb007536b851b0779b1a74d01fb604cd8c044ba8c9163ccae7c1decfe4551961",
+          "sqlSha256": "eb007536b851b0779b1a74d01fb604cd8c044ba8c9163ccae7c1decfe4551961",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 172,
+        "Soshiki": 27,
+        "ShozokuKankei": 39,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 172,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 173,
+        "JinbutsuJireki": 171
+      },
+      "wealthBands": {
+        "100m-615m-usd": 9,
+        "30m-100m-usd": 2,
+        "615m-1b-usd": 1,
+        "other-disclosed": 139,
+        "over-1b-usd": 22
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q65103-q65103-28420914-",
+          "jinbutsuId": "wd-q65103",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1527"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q63861537-org-wd-q3295867-executive-start",
+          "jinbutsuId": "wd-q63861537",
+          "eventKind": "role-start",
+          "validAt": "1982"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q66939-org-wd-q309988-executive-start",
+          "jinbutsuId": "wd-q66939",
+          "eventKind": "role-start",
+          "validAt": "2003-10"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q65445-org-wd-q27530-ceo-start",
+          "jinbutsuId": "wd-q65445",
+          "eventKind": "role-start",
+          "validAt": "2006-01-01"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q64851348-q64851348-a1db51",
+          "jinbutsuId": "wd-q64851348",
+          "eventKind": "wealth-snapshot",
+          "validAt": "2012"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-11",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-11",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-11.kotoba",
+      "lines": 770,
+      "bytes": 389884,
+      "sha256": "3cb5418a60a11d0d3f29c9cdebbd2a0f18176baf33a2a3df0380a654b7af32c8",
+      "kotobaCid": "bafyreidv45whzmsky6dpghegog2fhht5n4um6tnikokiabg47wsh7evypy",
+      "basisCid": "bafyreiciih2hfvlvttzvpidxw27zwnxwln7em6cd3dhwdiiilgoq5inlpq",
+      "receiptCid": "bafyreictdviurv4wibfhkpty4456rpjbnbxjbmokvc7mh4ybat4w7seboe",
+      "carBytes": 2927456,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 751,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 139,
+          "sqlCount": 139,
+          "moduleSha256": "970967bd62cba0cbaff54d84c9912fe7e45277d8ea4f715c0f8d0d475534ef7d",
+          "sqlSha256": "970967bd62cba0cbaff54d84c9912fe7e45277d8ea4f715c0f8d0d475534ef7d",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 91,
+          "sqlCount": 91,
+          "moduleSha256": "1ef62815ab79b9f2ad69b05a8a3abd6f7a271b9ea4a12df009045e120138f66f",
+          "sqlSha256": "1ef62815ab79b9f2ad69b05a8a3abd6f7a271b9ea4a12df009045e120138f66f",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 109,
+          "sqlCount": 109,
+          "moduleSha256": "353547f811983236045a34281702e7caf85f23d68cf754d71b3dc451a60d93ec",
+          "sqlSha256": "353547f811983236045a34281702e7caf85f23d68cf754d71b3dc451a60d93ec",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 139,
+          "sqlCount": 139,
+          "moduleSha256": "5de582abf766fb5b0562fac5f0646b9684362e7e5eaaec1838fe62e42a0eff0e",
+          "sqlSha256": "5de582abf766fb5b0562fac5f0646b9684362e7e5eaaec1838fe62e42a0eff0e",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 139,
+          "sqlCount": 139,
+          "moduleSha256": "899ef6b874c7d606cce70a0666ca219483de90e2dafd189e4ef359e89a6e2c22",
+          "sqlSha256": "899ef6b874c7d606cce70a0666ca219483de90e2dafd189e4ef359e89a6e2c22",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 134,
+          "sqlCount": 134,
+          "moduleSha256": "5319901ffcad9abab49714bdc2eaaf33bbaa79628390bc56c30904a183e56207",
+          "sqlSha256": "5319901ffcad9abab49714bdc2eaaf33bbaa79628390bc56c30904a183e56207",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "503e311d1db6144ba60287f91bfb203fbfd74afebcf0795ef9e9c54e02ba1279",
+          "sqlSha256": "503e311d1db6144ba60287f91bfb203fbfd74afebcf0795ef9e9c54e02ba1279",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "84ddd8596bc9fef277469b2d66fb67e85f326e18c476189579c907095d0d340c",
+          "sqlSha256": "84ddd8596bc9fef277469b2d66fb67e85f326e18c476189579c907095d0d340c",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 139,
+        "Soshiki": 91,
+        "ShozokuKankei": 109,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 139,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 139,
+        "JinbutsuJireki": 134
+      },
+      "wealthBands": {
+        "100m-615m-usd": 14,
+        "30m-100m-usd": 2,
+        "615m-1b-usd": 1,
+        "other-disclosed": 35,
+        "over-1b-usd": 87
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q7344479-q7344479-e43441a",
+          "jinbutsuId": "wd-q7344479",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1870-08-09"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q6831501-org-wd-q1192211-founder-start",
+          "jinbutsuId": "wd-q6831501",
+          "eventKind": "founded",
+          "validAt": "1989"
+        },
+        {
+          "jirekiId": "jr-aff-wd-q7681840-org-wd-q13973-executive-start",
+          "jinbutsuId": "wd-q7681840",
+          "eventKind": "role-start",
+          "validAt": "2007"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q72794-q72794-2f0deecb-",
+          "jinbutsuId": "wd-q72794",
+          "eventKind": "wealth-snapshot",
+          "validAt": "2008"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q7416-q7416-6ce268d6-4",
+          "jinbutsuId": "wd-q7416",
+          "eventKind": "wealth-snapshot",
+          "validAt": "2013-11-30"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    },
+    {
+      "shardId": "shard-12",
+      "module": "network-awai.apex.domain.jinbutsu-chishiki.shard-12",
+      "path": "ontology/domains/jinbutsu-chishiki/shard-12.kotoba",
+      "lines": 445,
+      "bytes": 225658,
+      "sha256": "02f293cdf525b3ba443079a815106cec675ad37db4a8d75e0a137817f7930aba",
+      "kotobaCid": "bafyreig6a44y47wjlm4sqzmgadeilxm2cfvqntvtxdqj6nm67ehovsog2m",
+      "basisCid": "bafyreibdcdhagsu3socv35q4lzmjsq3l4bl3nxoyxbzd6veikm7vbqjw6a",
+      "receiptCid": "bafyreiezdz6ms2hwovyhrgzoheu75icyjqjiyccxbg6wgm72uukkksh4yu",
+      "carBytes": 1812510,
+      "packedRdfBytes": 0,
+      "blocks": 5,
+      "verified": true,
+      "receiptVerified": true,
+      "instances": 426,
+      "classes": [
+        {
+          "objectType": "JinbutsuBunya",
+          "columns": 5,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "Jinbutsu",
+          "columns": 14,
+          "moduleCount": 81,
+          "sqlCount": 81,
+          "moduleSha256": "6cdb96c7d83cfc7b6a6989efd71ff403ec4f3d97e310861aa363170dca04bc74",
+          "sqlSha256": "6cdb96c7d83cfc7b6a6989efd71ff403ec4f3d97e310861aa363170dca04bc74",
+          "match": true
+        },
+        {
+          "objectType": "Soshiki",
+          "columns": 9,
+          "moduleCount": 47,
+          "sqlCount": 47,
+          "moduleSha256": "76aad1f0e2b9e35b8ae888b7213bfafbc3c4328c028a4093422c38d79b8377bd",
+          "sqlSha256": "76aad1f0e2b9e35b8ae888b7213bfafbc3c4328c028a4093422c38d79b8377bd",
+          "match": true
+        },
+        {
+          "objectType": "ShozokuKankei",
+          "columns": 13,
+          "moduleCount": 55,
+          "sqlCount": 55,
+          "moduleSha256": "70e9d6eee86be5de86d3cba42169a0bee15d24c8732a059ab7b5722221635056",
+          "sqlSha256": "70e9d6eee86be5de86d3cba42169a0bee15d24c8732a059ab7b5722221635056",
+          "match": true
+        },
+        {
+          "objectType": "EikyoFactoid",
+          "columns": 15,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuShutten",
+          "columns": 9,
+          "moduleCount": 81,
+          "sqlCount": 81,
+          "moduleSha256": "f1a9ef84a7747d22448865a6afc4bbe9d186137a5dd5cf14445174b1ebd61f65",
+          "sqlSha256": "f1a9ef84a7747d22448865a6afc4bbe9d186137a5dd5cf14445174b1ebd61f65",
+          "match": true
+        },
+        {
+          "objectType": "KenkyuKonkyo",
+          "columns": 9,
+          "moduleCount": 0,
+          "sqlCount": 0,
+          "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "match": true
+        },
+        {
+          "objectType": "KouhyouShisanFactoid",
+          "columns": 15,
+          "moduleCount": 82,
+          "sqlCount": 82,
+          "moduleSha256": "1e8f90f999318b3a14412c53beded65cbad36ad1c4495602c5daefebfcc7cb04",
+          "sqlSha256": "1e8f90f999318b3a14412c53beded65cbad36ad1c4495602c5daefebfcc7cb04",
+          "match": true
+        },
+        {
+          "objectType": "JinbutsuJireki",
+          "columns": 12,
+          "moduleCount": 80,
+          "sqlCount": 80,
+          "moduleSha256": "01c6434c3616f0ac9966e8a6bf05f3a879644d2e7e0fb237859a32da2fbaaff9",
+          "sqlSha256": "01c6434c3616f0ac9966e8a6bf05f3a879644d2e7e0fb237859a32da2fbaaff9",
+          "match": true
+        },
+        {
+          "objectType": "KotobaModule",
+          "columns": 13,
+          "moduleCount": 1,
+          "sqlCount": 1,
+          "moduleSha256": "34a183794095a5a074e1cfb0849caf01c380b04cf530ff61da7afb4a0be07ccf",
+          "sqlSha256": "34a183794095a5a074e1cfb0849caf01c380b04cf530ff61da7afb4a0be07ccf",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKurasu",
+          "columns": 6,
+          "moduleCount": 9,
+          "sqlCount": 9,
+          "moduleSha256": "30b2012567ef777bf803e8a46bb275a041b10392abcc32fe19258899b1e0aeb1",
+          "sqlSha256": "30b2012567ef777bf803e8a46bb275a041b10392abcc32fe19258899b1e0aeb1",
+          "match": true
+        },
+        {
+          "objectType": "KotobaZokusei",
+          "columns": 8,
+          "moduleCount": 101,
+          "sqlCount": 101,
+          "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+          "match": true
+        },
+        {
+          "objectType": "KotobaKankei",
+          "columns": 6,
+          "moduleCount": 10,
+          "sqlCount": 10,
+          "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+          "match": true
+        }
+      ],
+      "classCounts": {
+        "JinbutsuBunya": 0,
+        "Jinbutsu": 81,
+        "Soshiki": 47,
+        "ShozokuKankei": 55,
+        "EikyoFactoid": 0,
+        "JinbutsuShutten": 81,
+        "KenkyuKonkyo": 0,
+        "KouhyouShisanFactoid": 82,
+        "JinbutsuJireki": 80
+      },
+      "wealthBands": {
+        "100m-615m-usd": 20,
+        "30m-100m-usd": 3,
+        "615m-1b-usd": 4,
+        "other-disclosed": 26,
+        "over-1b-usd": 29
+      },
+      "jirekiSample": [
+        {
+          "jirekiId": "jr-shisan-wd-q880672-q880672-1d0d8b82",
+          "jinbutsuId": "wd-q880672",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1821-08-30"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q881532-q881532-eba1f671",
+          "jinbutsuId": "wd-q881532",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1850-12-18"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q90382391-q90382391-be4353",
+          "jinbutsuId": "wd-q90382391",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1860-06-22"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q91876196-q91876196-3d62e1",
+          "jinbutsuId": "wd-q91876196",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1878"
+        },
+        {
+          "jirekiId": "jr-shisan-wd-q8012128-q8012128-ad4d1d3",
+          "jinbutsuId": "wd-q8012128",
+          "eventKind": "wealth-snapshot",
+          "validAt": "1904"
+        }
+      ],
+      "anomalous0018Or0024Count": 0,
+      "anomalousSub1000ShisanCount": 0,
+      "anomalousSub1000JirekiCount": 0,
+      "forbiddenPropertyCount": 0,
+      "allMatch": true
+    }
+  ],
+  "aggregate": {
+    "shardCount": 13,
+    "extensionShardCount": 12,
+    "totalInstances": 11854,
+    "extensionInstances": 8689,
+    "totalCarBytes": 37048000,
+    "classTotals": {
+      "JinbutsuBunya": 8,
+      "Jinbutsu": 2174,
+      "Soshiki": 1055,
+      "ShozokuKankei": 1265,
+      "EikyoFactoid": 451,
+      "JinbutsuShutten": 2175,
+      "KenkyuKonkyo": 15,
+      "KouhyouShisanFactoid": 2311,
+      "JinbutsuJireki": 2400
+    },
+    "wealthBands": {
+      "100m-615m-usd": 286,
+      "30m-100m-usd": 56,
+      "615m-1b-usd": 53,
+      "other-disclosed": 877,
+      "over-1b-usd": 1039
+    },
+    "distinctWealthPeopleCount": 2115,
+    "multiPointWealthHoldersCount": 118,
+    "multiRowWealthHoldersCount": 132,
+    "wikidataP2218Denominator": 2116,
+    "wikidataP2218Covered": 2115,
+    "wikidataP2218CoveragePct": 99.95,
+    "anomalous0018Or0024Count": 0,
+    "anomalousSub1000ShisanCount": 0,
+    "anomalousSub1000JirekiCount": 0,
+    "forbiddenPropertyCount": 0,
+    "sanitizedDateVerifications": [
+      {
+        "shisanId": "shisan-wd-q149067-q149067-5a1d57e3",
+        "shardId": "primary",
+        "asOfDate": "unknown",
+        "datePrecision": "unknown"
+      },
+      {
+        "shisanId": "shisan-wd-q21995579-q21995579-f240cc",
+        "shardId": "shard-04",
+        "asOfDate": "unknown",
+        "datePrecision": "unknown"
+      }
+    ]
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "fullTextBytesHeld": 0,
+    "secretBytesHeld": 0,
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "rankingDisabled": true,
+    "influencePercentageDisabled": true,
+    "psychographicScoringDisabled": true
+  },
+  "allMatch": true
+}

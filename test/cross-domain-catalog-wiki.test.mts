@@ -353,14 +353,16 @@ test('AWAI-4704 intellectual-lineage registration: live-snapshot domain, 7 class
   assert.ok(objHtml.includes(entry.basisCid!));
 });
 
-test('AWAI-4760/AWAI-5028 jinbutsu-chishiki registration: live-snapshot domain, 9 classes, 10 intra-domain + 2 crosswalk links, Worker routes', async () => {
+test('AWAI-4760/AWAI-5028/AWAI-5112 jinbutsu-chishiki registration: live-snapshot domain, 9 classes, 10 intra-domain + 2 crosswalk links, Worker routes', async () => {
   const reg = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/registry.json', import.meta.url), 'utf8'));
+  const w3 = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/jinbutsu-chishiki-wave3-shards.json', import.meta.url), 'utf8'));
   const entry = getDomainEntry('jinbutsu-chishiki');
   assert.ok(entry, 'jinbutsu-chishiki must be registered');
   assert.equal(entry.rid, 'ri.ontology.yataverse.domain.jinbutsu-chishiki');
   assert.equal(entry.basisCid, reg.modules['jinbutsu-chishiki'].basisCid);
-  assert.equal(entry.entityCount, 3178);
-  assert.equal(entry.bytesStored, 2560700);
+  assert.equal(entry.entityCount, 11854);
+  assert.equal(entry.shardCount, null);
+  assert.equal(entry.bytesStored, w3.aggregate.totalCarBytes);
   assert.equal(entry.queryability, 'live-snapshot');
   assert.equal(entry.storagePlane, 'b2-public-sharded');
   assert.equal(entry.commercialOk, true);
