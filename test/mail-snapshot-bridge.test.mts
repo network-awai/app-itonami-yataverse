@@ -985,12 +985,14 @@ test('security hardening: SSRF bypasses, pack CID pinning, envelope/id prefix co
 
   // 4. openB2MailPrivateSnapshot rejects non-B2/private endpoints & pack CID substitution/swap.
   const storeA = createMemoryB2PrivatePackStore();
-  const packA = await ingestSealedMailToPrivateSnapshotV2({
+  let packA = await ingestSealedMailToPrivateSnapshotV2({
     source: createMailRelayR2SourceReader(r2),
     pageKeyBytes32: pageKey,
     b2PackWriter: storeA.writer,
     snapshotEpoch: 1n,
   });
+  // The length of a pack varies with its random bytes: take any two of the same length.
+  const byLength = new Map([[packA.archiveBytes, packA]]);
   let packB = packA;
   for (let i = 0; i < 12; i++) {
     const r2B = new MemoryReadOnlyR2();
@@ -1007,10 +1009,12 @@ test('security hardening: SSRF bypasses, pack CID pinning, envelope/id prefix co
       b2PackWriter: storeA.writer,
       snapshotEpoch: 1n,
     });
-    if (cand.packCid !== packA.packCid && cand.archiveBytes === packA.archiveBytes) {
-      packB = cand;
+    const same = byLength.get(cand.archiveBytes);
+    if (same && same.packCid !== cand.packCid) {
+      [packA, packB] = [same, cand];
       break;
     }
+    byLength.set(cand.archiveBytes, cand);
   }
   assert.notEqual(packB.packCid, packA.packCid, 'expected distinct equal-length packB for substitution test');
   assert.equal(packB.archiveBytes, packA.archiveBytes);
