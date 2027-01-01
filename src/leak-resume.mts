@@ -405,7 +405,11 @@ export async function runResumableAnalysis(opts: ResumeRunOptions): Promise<Leak
     // recovery pass, done-but-missing analyses): the next run is the retry
     // for exactly those members.
     const hasMissing = recover && archive.members.some((m) => m.status === 'done' && !satisfied(m));
-    if (archive.status === 'complete' && !archive.members.some((m) => m.status === 'failed') && !hasMissing) continue;
+    // Pending members in a 'complete' archive are unfinished work left by a
+    // recovery reset whose run died before re-analyzing them; revisiting
+    // only done-but-missing members would skip them forever.
+    const hasPending = archive.members.some((m) => m.status === 'pending');
+    if (archive.status === 'complete' && !archive.members.some((m) => m.status === 'failed') && !hasMissing && !hasPending) continue;
     if (hasMissing) {
       for (const m of archive.members) {
         if (m.status !== 'done' || satisfied(m)) continue;
