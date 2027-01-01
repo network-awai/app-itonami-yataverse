@@ -364,6 +364,25 @@ export interface ResumeRunOptions {
   }) => Promise<{ analysis: MurakumoAnalysis | null; attempts: number; error: string | null }>;
   /** Cap analysed members for partial-epoch runs; null means no cap. */
   maxMembers?: number | null;
+  /**
+   * Recovery pass: members marked done whose analysis never persisted
+   * (promptSha256 absent from existingPromptSha256s, and not legitimately
+   * empty-sample-skipped) are reset to pending and re-analyzed, so a crash
+   * between progress checkpoint and analyses write cannot silently lose
+   * analyses on resume.
+   */
+  recoverMissingAnalyses?: boolean;
+  /** Prompt hashes whose analyses are already persisted in analysesOut. */
+  existingPromptSha256s?: ReadonlySet<string>;
+  /**
+   * Materialize satisfied (done) members too, so wrappers can collect side
+   * data (email texts) for them; the core still skips LLM analysis.
+   */
+  materializeSatisfied?: boolean;
+  /** Called after each new analysis is recorded and progress checkpointed. */
+  onAnalysesChanged?: () => void;
+  /** Bounded concurrent analyses (default 1 = fully sequential). */
+  concurrency?: number;
 }
 
 /**
@@ -374,61 +393,135 @@ export interface ResumeRunOptions {
  */
 export async function runResumableAnalysis(opts: ResumeRunOptions): Promise<LeakCoverageCounts> {
   const cap = opts.maxMembers ?? null;
+  const recover = opts.recoverMissingAnalyses ?? false;
+  const existingPrompts = opts.existingPromptSha256s ?? new Set<string>();
+  const concurrency = Math.max(1, Math.floor(opts.concurrency ?? 1));
+  const satisfied = (s: LeakResumeMemberState): boolean =>
+    s.status === 'done' &&
+    (!recover || s.lastError === 'empty-sample-skipped' || (s.promptSha256 !== null && existingPrompts.has(s.promptSha256)));
   let analyzed = opts.analysesOut.length;
   for (const archive of opts.progress.archives) {
-    // Revisit complete archives that still hold failed members: the next run
-    // is the 1-by-1 retry for exactly those members.
-    if (archive.status === 'complete' && !archive.members.some((m) => m.status === 'failed')) continue;
-    const doneSet = new Set(archive.members.filter((m) => m.status === 'done').map((m) => `${m.memberPath}`));
+    // Revisit complete archives that still hold failed members (or, in a
+    // recovery pass, done-but-missing analyses): the next run is the retry
+    // for exactly those members.
+    const hasMissing = recover && archive.members.some((m) => m.status === 'done' && !satisfied(m));
+    if (archive.status === 'complete' && !archive.members.some((m) => m.status === 'failed') && !hasMissing) continue;
+    if (hasMissing) {
+      for (const m of archive.members) {
+        if (m.status !== 'done' || satisfied(m)) continue;
+        archive.membersDone--;
+        archive.bytesAnalyzed -= m.bytesAnalyzed;
+        m.bytesAnalyzed = 0;
+        m.status = 'pending';
+        m.promptSha256 = null;
+        m.lastError = null;
+      }
+      saveProgress(opts.progressFile, opts.progress);
+    }
     const byPath = new Map(archive.members.map((m) => [m.memberPath, m]));
-    const isDone = (_index: number, memberPath: string): boolean => doneSet.has(memberPath);
-    const seen = await opts.listMembers(
-      archive,
-      isDone,
-      async (m) => {
-        if (cap !== null && analyzed >= cap) return;
-        const key = `${archive.archiveId}::${m.memberPath}`;
-        let state = byPath.get(m.memberPath);
-        if (!state) {
-          state = {
-            memberPath: m.memberPath,
-            byteSize: m.sizeBytes,
-            bytesAnalyzed: 0,
-            status: 'pending',
-            attempts: 0,
-            lastError: null,
-            promptSha256: null,
-          };
-          archive.members.push(state);
-          byPath.set(m.memberPath, state);
+    const isDone = (_index: number, memberPath: string): boolean => {
+      if (opts.materializeSatisfied) return false;
+      const s = byPath.get(memberPath);
+      return s ? satisfied(s) : false;
+    };
+    // Bounded concurrency: the streamer blocks only when the in-flight
+    // window is full, so at most MAX_INFLIGHT member buffers are held.
+    // concurrency=1 keeps fully sequential semantics (window of 1).
+    const MAX_INFLIGHT = concurrency === 1 ? 1 : concurrency * 4;
+    let active = 0;
+    const waiters: Array<() => void> = [];
+    const acquire = async (): Promise<void> => {
+      if (active >= MAX_INFLIGHT) await new Promise<void>((resolve) => waiters.push(resolve));
+      active++;
+    };
+    const release = (): void => {
+      active--;
+      const next = waiters.shift();
+      if (next) {
+        active++;
+        next();
+      }
+    };
+    const tasks = new Set<Promise<void>>();
+    // Separate semaphore bounding simultaneous analyze calls to `concurrency`.
+    let analyzeActive = 0;
+    const analyzeWaiters: Array<() => void> = [];
+    const acquireAnalyze = async (): Promise<void> => {
+      if (analyzeActive >= concurrency) await new Promise<void>((resolve) => analyzeWaiters.push(resolve));
+      analyzeActive++;
+    };
+    const releaseAnalyze = (): void => {
+      analyzeActive--;
+      const next = analyzeWaiters.shift();
+      if (next) {
+        analyzeActive++;
+        next();
+      }
+    };
+    const processMember = async (m: StreamedMember): Promise<void> => {
+      if (cap !== null && analyzed >= cap) return;
+      const key = `${archive.archiveId}::${m.memberPath}`;
+      let state = byPath.get(m.memberPath);
+      if (!state) {
+        state = {
+          memberPath: m.memberPath,
+          byteSize: m.sizeBytes,
+          bytesAnalyzed: 0,
+          status: 'pending',
+          attempts: 0,
+          lastError: null,
+          promptSha256: null,
+        };
+        archive.members.push(state);
+        byPath.set(m.memberPath, state);
+      }
+      if (satisfied(state)) return;
+      const wasFailed = state.status === 'failed';
+      const sha256 = crypto.createHash('sha256').update(m.bytes).digest('hex');
+      await acquireAnalyze();
+      let res: Awaited<ReturnType<typeof opts.analyze>>;
+      try {
+        res = await opts.analyze({ memberPath: key, bytes: m.bytes, sha256, origin: archive.archiveId });
+      } finally {
+        releaseAnalyze();
+      }
+      state.attempts += res.attempts;
+      if (res.analysis) {
+        if (wasFailed) archive.membersFailed--;
+        state.status = 'done';
+        state.bytesAnalyzed = Math.min(m.sizeBytes, m.bytes.length);
+        state.lastError = null;
+        state.promptSha256 = res.analysis.promptSha256;
+        archive.membersDone++;
+        archive.bytesAnalyzed += state.bytesAnalyzed;
+        opts.analysesOut.push(res.analysis);
+        analyzed++;
+      } else if (res.error === 'empty-sample-skipped') {
+        state.status = 'done';
+        state.lastError = res.error;
+        archive.membersDone++;
+      } else {
+        if (!wasFailed) archive.membersFailed++;
+        state.status = 'failed';
+        state.lastError = res.error;
+      }
+      saveProgress(opts.progressFile, opts.progress);
+      if (res.analysis) opts.onAnalysesChanged?.();
+    };
+    const seen = await opts.listMembers(archive, isDone, async (m) => {
+      if (cap !== null && analyzed >= cap) return;
+      await acquire();
+      const task: Promise<void> = (async () => {
+        try {
+          await processMember(m);
+        } finally {
+          release();
         }
-        if (state.status === 'done') return;
-        const wasFailed = state.status === 'failed';
-        const sha256 = crypto.createHash('sha256').update(m.bytes).digest('hex');
-        const res = await opts.analyze({ memberPath: key, bytes: m.bytes, sha256, origin: archive.archiveId });
-        state.attempts += res.attempts;
-        if (res.analysis) {
-          if (wasFailed) archive.membersFailed--;
-          state.status = 'done';
-          state.bytesAnalyzed = Math.min(m.sizeBytes, m.bytes.length);
-          state.lastError = null;
-          state.promptSha256 = res.analysis.promptSha256;
-          archive.membersDone++;
-          archive.bytesAnalyzed += state.bytesAnalyzed;
-          opts.analysesOut.push(res.analysis);
-          analyzed++;
-        } else if (res.error === 'empty-sample-skipped') {
-          state.status = 'done';
-          state.lastError = res.error;
-          archive.membersDone++;
-        } else {
-          if (!wasFailed) archive.membersFailed++;
-          state.status = 'failed';
-          state.lastError = res.error;
-        }
-        saveProgress(opts.progressFile, opts.progress);
-      },
-    );
+      })();
+      tasks.add(task);
+      void task.finally(() => tasks.delete(task));
+    });
+    await Promise.all([...tasks]);
     archive.membersTotal = seen.membersSeen;
     archive.bytesTotal = seen.bytesTotal;
     const remaining = archive.members.filter((m) => m.status === 'pending').length;
