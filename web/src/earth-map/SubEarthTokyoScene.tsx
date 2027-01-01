@@ -474,6 +474,46 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const manualPitchOverrideRef = useRef<boolean>(false);
   const mountedReportedRef = useRef<boolean>(false);
   const lastUserZoomRef = useRef<boolean>(false);
+  const tweenRafRef = useRef<number | null>(null);
+  const viewStateRef = useRef<SubEarthViewState | null>(null);
+
+  const cancelTween = () => {
+    if (tweenRafRef.current !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(tweenRafRef.current);
+      tweenRafRef.current = null;
+    }
+  };
+
+  const animateCameraTo = (target: SubEarthViewState, durationMs = 360) => {
+    cancelTween();
+    const start = viewStateRef.current ?? target;
+    if (typeof requestAnimationFrame === 'undefined' || durationMs <= 0) {
+      setViewState(target);
+      return;
+    }
+    const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - startTime);
+      const rawT = Math.min(1, elapsed / durationMs);
+      const t = 1 - Math.pow(1 - rawT, 3);
+      lastUserZoomRef.current = false;
+      setViewState({
+        longitude: start.longitude + (target.longitude - start.longitude) * t,
+        latitude: start.latitude + (target.latitude - start.latitude) * t,
+        zoom: start.zoom + (target.zoom - start.zoom) * t,
+        pitch: start.pitch + (target.pitch - start.pitch) * t,
+        bearing: start.bearing + (target.bearing - start.bearing) * t,
+      });
+      if (rawT < 1) {
+        tweenRafRef.current = requestAnimationFrame(tick);
+      } else {
+        tweenRafRef.current = null;
+      }
+    };
+    tweenRafRef.current = requestAnimationFrame(tick);
+  };
+
+  useEffect(() => () => cancelTween(), []);
 
   const [viewState, setViewState] = useState<SubEarthViewState>(() => {
     const spec = SEAMLESS_BAND_SPEC_MAP[activeBand];
@@ -485,6 +525,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       bearing: spec.targetBearingDeg,
     };
   });
+
+  viewStateRef.current = viewState;
 
   // Notify parent ONCE on real mount of the single persistent MapView.
   useEffect(() => {
@@ -533,22 +575,19 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     lastUserZoomRef.current = false;
     setActivePoseRid(null);
     const shouldAnimate = Boolean(target.animate) && Math.abs(target.zoom - viewState.zoom) <= 3.0;
-    const LinearInterpolator = coreModule?.LinearInterpolator as
-      | (new (opts?: string[] | Record<string, unknown>) => unknown)
-      | undefined;
-    setViewState({
+    const goal: SubEarthViewState = {
       longitude: target.longitude,
       latitude: target.latitude,
       zoom: target.zoom,
       pitch: target.pitch,
       bearing: target.bearing,
-      ...(shouldAnimate && LinearInterpolator
-        ? {
-            transitionDuration: 420,
-            transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom', 'pitch', 'bearing']),
-          }
-        : {}),
-    });
+    };
+    if (shouldAnimate) {
+      animateCameraTo(goal, 340);
+    } else {
+      cancelTween();
+      setViewState(goal);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraCommandNonce]);
 
@@ -568,25 +607,16 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const flyToPose = (scene: L3StreetViewScene) => {
     setActivePoseRid(scene.rid);
     manualPitchOverrideRef.current = true;
-    const LinearInterpolator = coreModule?.LinearInterpolator as
-      | (new (opts?: string[] | Record<string, unknown>) => unknown)
-      | undefined;
     const headingRad = ((90 - scene.headingDeg) * Math.PI) / 180;
     const offsetLon = scene.lon + Math.cos(headingRad) * 0.00075;
     const offsetLat = scene.lat + Math.sin(headingRad) * 0.00055;
-    setViewState({
+    animateCameraTo({
       longitude: offsetLon,
       latitude: offsetLat,
       zoom: 17.45,
       pitch: 66,
       bearing: scene.headingDeg,
-      ...(LinearInterpolator
-        ? {
-            transitionDuration: 480,
-            transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom', 'pitch', 'bearing']),
-          }
-        : {}),
-    });
+    }, 380);
     onSelectObject(scene.rid, { label: scene.labelJa, kind: scene.kotobaType, streetObj: scene });
   };
 
@@ -1527,6 +1557,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           onViewStateChange={(params: { viewState: SubEarthViewState; interactionState?: { isRotating?: boolean; isZooming?: boolean; isDragging?: boolean; isPanning?: boolean } }) => {
             const vs = params.viewState;
             const interaction = params.interactionState;
+            if (interaction?.isZooming || interaction?.isDragging || interaction?.isRotating || interaction?.isPanning) {
+              cancelTween();
+            }
             if (interaction?.isRotating) {
               manualPitchOverrideRef.current = true;
             }
