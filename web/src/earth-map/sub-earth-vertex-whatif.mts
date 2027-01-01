@@ -13,6 +13,14 @@ import {
   type DynamicUrbanSnapshotPayload,
   type DynamicVehicleRecord,
 } from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
+import {
+  JP_BUILDING_LIFECYCLE_STATUTES,
+  evaluateBuildingCompoundWhatIf,
+  type BuildingCompoundWhatIfResult,
+  type BuildingEquipmentAsset,
+  type BuildingStoreySlice,
+  type SingleBuildingBimPackPayload,
+} from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
 import type { DynamicSnapshotApiResponse } from './dynamic-mobility-loader.mts';
 import type { L2PlateauBuilding, L3StreetObject } from './sub-earth-loader.mts';
 
@@ -21,7 +29,31 @@ export type SubEarthVertexScenarioId =
   | 'supplier-halt'
   | 'permit-audit'
   | 'compound-rain-event-roadwork'
-  | 'weight-recall-audit';
+  | 'weight-recall-audit'
+  | 'building-flood-substation-bi'
+  | 'building-elevator-recall-art12'
+  | 'building-zeb-retrofit-valuation';
+
+export interface BuildingVertexDetails {
+  readonly buildingId: string;
+  readonly buildingNameJa: string;
+  readonly riskLevel: 'low' | 'elevated' | 'critical';
+  readonly highlightedStoreyTiers: readonly BuildingStoreySlice['tierKind'][];
+  readonly highlightedEquipmentCategories: readonly BuildingEquipmentAsset['category'][];
+  readonly highlightedEquipmentAssetIds: readonly string[];
+  readonly insuranceExclusionWarnings: readonly string[];
+  readonly impactedContractIds: readonly string[];
+  readonly triggeredStatuteLawIds: readonly string[];
+  readonly coreResult: BuildingCompoundWhatIfResult;
+  readonly floodDepthMeters?: number;
+  readonly backupGenHours?: number;
+  readonly forceMajeureClauseCount?: number;
+  readonly capexYen?: number;
+  readonly scope2ReductionPct?: number;
+  readonly landPriceYenPerSqm?: number;
+  readonly rosenkaYenPerSqm?: number;
+  readonly noiUpliftPct?: number;
+}
 
 export interface SubEarthVertexMetrics {
   readonly primaryCount: number;
@@ -75,6 +107,7 @@ export interface SubEarthVertexWhatIfResult {
   readonly impactedTrafficLinkRids?: readonly string[];
   readonly compoundMetrics?: CompoundScenarioMetrics;
   readonly affectedVehicles?: readonly DynamicVehicleRecord[];
+  readonly buildingWhatIf?: BuildingVertexDetails;
   readonly governingStatutes: readonly VertexGraphNode[];
   readonly affectedTenders: readonly VertexGraphNode[];
   readonly affectedCorporates: readonly VertexGraphNode[];
@@ -97,6 +130,18 @@ export interface EvaluateSubEarthVertexInput {
   readonly streetObjects?: readonly L3StreetObject[];
   readonly dynamicSnapshot?: DynamicUrbanSnapshotPayload | DynamicSnapshotApiResponse | null;
   readonly compoundParams?: CompoundScenarioParams;
+  readonly buildingBimPack?: SingleBuildingBimPackPayload | null;
+  readonly buildingParams?: {
+    readonly floodDepthMeters?: number;
+    readonly capexYen?: number;
+    readonly expectedNoiDeltaPercent?: number;
+  };
+}
+
+export function isBuildingVertexScenario(id: SubEarthVertexScenarioId | null | undefined): boolean {
+  return id === 'building-flood-substation-bi'
+    || id === 'building-elevator-recall-art12'
+    || id === 'building-zeb-retrofit-valuation';
 }
 
 const RID_PREFIX = 'ri.ontology.yataverse.sub-earth.';
@@ -130,6 +175,9 @@ function normalizeSubEarthVertexToken(raw: string | null | undefined): SubEarthV
   if (tok === 'permit-audit' || tok === 'permit' || tok === 'audit') return 'permit-audit';
   if (tok === 'compound-rain-event-roadwork' || tok === 'compound' || tok === 'rain-event') return 'compound-rain-event-roadwork';
   if (tok === 'weight-recall-audit' || tok === 'weight-recall' || tok === 'recall-audit') return 'weight-recall-audit';
+  if (tok === 'building-flood-substation-bi' || tok === 'flood-substation' || tok === 'flood-bi') return 'building-flood-substation-bi';
+  if (tok === 'building-elevator-recall-art12' || tok === 'elevator-recall' || tok === 'art12-recall') return 'building-elevator-recall-art12';
+  if (tok === 'building-zeb-retrofit-valuation' || tok === 'zeb-retrofit' || tok === 'zeb-noi') return 'building-zeb-retrofit-valuation';
   return null;
 }
 
@@ -200,12 +248,342 @@ function fallbackTraversalStatutes(
   return [...byRid.values()].sort((a, b) => a.rid.localeCompare(b.rid));
 }
 
+function makeStatuteNodeFromCatalog(lawId: string): DynamicMobilityGraphNode {
+  const entry = JP_BUILDING_LIFECYCLE_STATUTES.find((s) => s.lawId === lawId);
+  return {
+    rid: rid('bim-statute-' + lawId.toLowerCase()),
+    domain: 'legal-statute',
+    kotobaType: ':legal/StatuteArticle',
+    labelJa: entry ? entry.lawName : lawId,
+    labelEn: entry ? entry.shortName : lawId,
+    summary: entry ? `${entry.lawNo} (${entry.relevantArticles})` : lawId,
+    lawId,
+    lawNumber: entry?.lawNo,
+    articleRef: entry?.relevantArticles,
+    epistemicStatus: 'observed',
+    piiExcluded: true,
+    sourceRef: 'building-bim-lifecycle-statutes',
+    license: 'Public Official Statute Metadata (commercialOk)',
+  };
+}
+
+function makeCorporateNodeFromPack(labelJa: string, jcn: string | undefined, role: string): DynamicMobilityGraphNode {
+  return {
+    rid: rid('bim-corp-' + (jcn ?? (labelJa.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'entity'))),
+    domain: 'corporate',
+    kotobaType: ':corp/CorporateEntity',
+    labelJa,
+    labelEn: role,
+    summary: `${role} (${jcn ? 'NTA ' + jcn : 'public metadata'})`,
+    corporateNumber: jcn,
+    epistemicStatus: 'observed',
+    piiExcluded: true,
+    sourceRef: 'building-bim-lifecycle-corporates',
+    license: 'Public Corporate Number Metadata (commercialOk)',
+  };
+}
+
 export function evaluateSubEarthVertexWhatIf(
   input: EvaluateSubEarthVertexInput,
 ): SubEarthVertexWhatIfResult {
-  const { scenarioId, graph, dynamicSnapshot } = input;
+  const { scenarioId, graph, dynamicSnapshot, buildingBimPack } = input;
   const buildings = input.buildings ?? [];
   const streetObjects = input.streetObjects ?? [];
+
+  if (
+    scenarioId === 'building-flood-substation-bi'
+    || scenarioId === 'building-elevator-recall-art12'
+    || scenarioId === 'building-zeb-retrofit-valuation'
+  ) {
+    const bId = buildingBimPack?.buildingId ?? 'marunouchi-building';
+    const bName = buildingBimPack?.nameJa ?? '丸の内ビルディング（丸ビル）';
+    const phase4Rid = buildingBimPack?.phase4BuildingRid ?? rid('bldg-marubiru');
+    const equip = buildingBimPack?.equipmentAssets ?? [];
+    const policies = buildingBimPack?.insurancePolicies ?? [];
+    const contracts = buildingBimPack?.contracts ?? [];
+    const valuation = buildingBimPack?.ownershipValuation;
+
+    if (scenarioId === 'building-flood-substation-bi') {
+      const floodDepthMeters = input.buildingParams?.floodDepthMeters ?? 1.5;
+      const backupGen = equip.find((e) => e.category === 'backup-generator');
+      const backupGenHours = backupGen?.backupFuelHours ?? 48;
+      const coreResult = evaluateBuildingCompoundWhatIf({
+        scenario: 'flood-substation-bi',
+        buildingId: bId,
+        floodDepthMeters,
+        backupGenHours,
+        affectedEquipment: equip,
+        insurancePolicies: policies,
+        contracts,
+      });
+      const lawIds = [...new Set([
+        ...coreResult.triggeredStatuteLawIds,
+        '323AC1000000186', // 消防法
+        '339AC0000000170', // 電気事業法
+        '129AC0000000089', // 民法
+        '325AC0000000201', // 建築基準法
+        '420AC0000000056', // 保険法
+      ])];
+      const governingStatutes = lawIds.map(makeStatuteNodeFromCatalog);
+      const targetCats: BuildingEquipmentAsset['category'][] = ['cubicle-power', 'backup-generator', 'water-pump', 'dhc-heat'];
+      const highlightedAssets = equip.filter((e) => targetCats.includes(e.category));
+      const forceMajeureClauseCount = contracts.filter((c) => c.forceMajeureRentRelief === true).length;
+      const corpMap = new Map<string, DynamicMobilityGraphNode>();
+      for (const a of highlightedAssets) {
+        if (a.manufacturerCorporateNumber) {
+          corpMap.set(a.manufacturerCorporateNumber, makeCorporateNodeFromPack(a.manufacturerNameJa, a.manufacturerCorporateNumber, '設備メーカー'));
+        }
+      }
+      for (const pol of policies) {
+        if ((pol.coversFlood || pol.coversBusinessInterruption) && pol.insurerCorporateNumber13) {
+          corpMap.set(pol.insurerCorporateNumber13, makeCorporateNodeFromPack(pol.insurerNameJa, pol.insurerCorporateNumber13, '引受保険会社'));
+        }
+      }
+      const affectedCorporates = [...corpMap.values()].slice(0, 5);
+
+      return {
+        scenarioId,
+        title: `浸水 ${floodDepthMeters.toFixed(1)}m × 地下受変電 × BI 保険 (${bName})`,
+        subtitle: 'B4F–B1F 地下電気室浸水・非常用発電稼働・不可抗力賃料減免・営業中断補償シミュレーション（提案のみ）',
+        proposalOnly: true,
+        grantsAuthority: false,
+        dataEqualsAuthority: false,
+        deterministic: true,
+        metrics: {
+          primaryCount: backupGenHours,
+          primaryLabel: '非常用発電h',
+          secondaryCount: forceMajeureClauseCount,
+          secondaryLabel: '免責/減免契約',
+          statuteCount: governingStatutes.length,
+          corporateCount: affectedCorporates.length,
+        },
+        impactedRoadRids: buildingBimPack ? [buildingBimPack.frontageRoadRid] : [],
+        impactedBuildingRids: [phase4Rid],
+        impactedSiteRids: [],
+        impactedEquipmentRids: highlightedAssets.map((a) => rid('mep-' + a.assetId)),
+        buildingWhatIf: {
+          buildingId: bId,
+          buildingNameJa: bName,
+          riskLevel: coreResult.riskLevel,
+          highlightedStoreyTiers: ['underground'],
+          highlightedEquipmentCategories: targetCats,
+          highlightedEquipmentAssetIds: highlightedAssets.map((a) => a.assetId),
+          insuranceExclusionWarnings: coreResult.insuranceExclusionWarnings,
+          impactedContractIds: coreResult.impactedContractIds,
+          triggeredStatuteLawIds: lawIds,
+          coreResult,
+          floodDepthMeters,
+          backupGenHours,
+          forceMajeureClauseCount,
+        },
+        governingStatutes,
+        affectedTenders: [],
+        affectedCorporates,
+        affectedCommodities: [],
+        affectedPermits: [],
+        governedBuildings: buildingBimPack ? [{
+          rid: phase4Rid,
+          nameJa: bName,
+          zoningCode: buildingBimPack.zoningCode,
+          heightMeters: buildingBimPack.heightMeters,
+          hasActiveConstruction: false,
+        }] : [],
+        explanationRules: [
+          `想定浸水深 ${floodDepthMeters.toFixed(1)}m により B4F–B1F 地下受変電キュービクル・排水ポンプ・熱源設備を 3D ハイライト（riskLevel: ${coreResult.riskLevel}）。`,
+          `非常用発電機（BCP 燃料想定 ${backupGenHours}h）切替と、不可抗力賃料減免条項を含む契約 ${forceMajeureClauseCount} 件（Tier 3 E2EE はメタデータのみ参照・本文 0 B）を抽出。`,
+          ...coreResult.insuranceExclusionWarnings.map((w) => `保険免責警告: ${w}`),
+          '消防法 (323AC1000000186)・電気事業法 (339AC0000000170)・民法 (129AC0000000089)・建築基準法 (325AC0000000201) を参照法令として紐付け。',
+          'proposalOnly · grantsAuthority: false · Data != Authority（決定論的提案であり保険金支払・法的判断ではありません）',
+        ],
+      };
+    }
+
+    if (scenarioId === 'building-elevator-recall-art12') {
+      const coreResult = evaluateBuildingCompoundWhatIf({
+        scenario: 'elevator-recall-overdue-inspection',
+        buildingId: bId,
+        affectedEquipment: equip,
+        insurancePolicies: policies,
+        contracts,
+      });
+      const lawIds = [...new Set([
+        ...coreResult.triggeredStatuteLawIds,
+        '325AC0000000201', // 建築基準法 第12条
+        '129AC0000000089', // 民法 第717条
+        '420AC0000000056', // 保険法
+      ])];
+      const governingStatutes = lawIds.map(makeStatuteNodeFromCatalog);
+      const elevators = equip.filter((e) => e.category === 'elevator');
+      const overdueOrRecalledCount = elevators.filter((e) => e.inspectionOverdue || Boolean(e.activeRecallNoticeId)).length;
+      const exclusionPoliciesCount = policies.filter((p) => p.excludesUninspectedEquipment).length;
+      const simulatedWarnings = coreResult.insuranceExclusionWarnings.length > 0
+        ? coreResult.insuranceExclusionWarnings
+        : policies
+            .filter((p) => p.excludesUninspectedEquipment && (p.kind === 'elevator-liability' || p.kind === 'facility-liability'))
+            .map((p) => `仮説シミュレーション: 12条点検超過時は ${p.policyId} の未点検免責条項が適用される可能性`);
+
+      const corpMap = new Map<string, DynamicMobilityGraphNode>();
+      for (const e of elevators) {
+        if (e.manufacturerCorporateNumber) {
+          corpMap.set(e.manufacturerCorporateNumber, makeCorporateNodeFromPack(e.manufacturerNameJa, e.manufacturerCorporateNumber, '昇降機メーカー/保守'));
+        }
+      }
+      for (const pol of policies) {
+        if (pol.excludesUninspectedEquipment && pol.insurerCorporateNumber13) {
+          corpMap.set(pol.insurerCorporateNumber13, makeCorporateNodeFromPack(pol.insurerNameJa, pol.insurerCorporateNumber13, '引受保険会社'));
+        }
+      }
+      const affectedCorporates = [...corpMap.values()].slice(0, 5);
+
+      return {
+        scenarioId,
+        title: `昇降機リコール × 12条点検超過 × 免責 (${bName})`,
+        subtitle: '建築基準法第12条定期検査・民法第717条工作物責任・未点検免責条項リスク評価（提案のみ）',
+        proposalOnly: true,
+        grantsAuthority: false,
+        dataEqualsAuthority: false,
+        deterministic: true,
+        metrics: {
+          primaryCount: overdueOrRecalledCount || 1,
+          primaryLabel: overdueOrRecalledCount > 0 ? '超過/リコール機' : '試算対象バンク',
+          secondaryCount: exclusionPoliciesCount,
+          secondaryLabel: '免責条項保険',
+          statuteCount: governingStatutes.length,
+          corporateCount: affectedCorporates.length,
+        },
+        impactedRoadRids: [],
+        impactedBuildingRids: [phase4Rid],
+        impactedSiteRids: [],
+        impactedEquipmentRids: elevators.map((a) => rid('mep-' + a.assetId)),
+        buildingWhatIf: {
+          buildingId: bId,
+          buildingNameJa: bName,
+          riskLevel: coreResult.riskLevel === 'low' ? 'elevated' : coreResult.riskLevel,
+          highlightedStoreyTiers: ['podium-retail', 'mechanical-transfer', 'office-tower'],
+          highlightedEquipmentCategories: ['elevator'],
+          highlightedEquipmentAssetIds: elevators.map((a) => a.assetId),
+          insuranceExclusionWarnings: simulatedWarnings,
+          impactedContractIds: coreResult.impactedContractIds,
+          triggeredStatuteLawIds: lawIds,
+          coreResult,
+        },
+        governingStatutes,
+        affectedTenders: [],
+        affectedCorporates,
+        affectedCommodities: [],
+        affectedPermits: [],
+        governedBuildings: buildingBimPack ? [{
+          rid: phase4Rid,
+          nameJa: bName,
+          zoningCode: buildingBimPack.zoningCode,
+          heightMeters: buildingBimPack.heightMeters,
+          hasActiveConstruction: false,
+        }] : [],
+        explanationRules: [
+          overdueOrRecalledCount > 0
+            ? `対象棟にリコール確認/定期検査超過フラグ付きの昇降機設備 ${overdueOrRecalledCount} 件を検出（riskLevel: ${coreResult.riskLevel}）。中央コア縦動線を赤色強調。`
+            : '現行データでは昇降機点検は期日内ですが、仮に12条点検が超過した場合の免責波及を試算表示。',
+          `excludesUninspectedEquipment=true の保険証券 ${exclusionPoliciesCount} 件が未点検設備免責警告の対象。`,
+          '建築基準法 第12条 (325AC0000000201)・民法 第717条 (129AC0000000089)・保険法 (420AC0000000056) を根拠法令として提示。',
+          'proposalOnly · grantsAuthority: false · Data != Authority（行政処分・法的責任認定ではありません）',
+        ],
+      };
+    }
+
+    // building-zeb-retrofit-valuation
+    const capexYen = input.buildingParams?.capexYen ?? 480_000_000;
+    const noiUpliftPct = input.buildingParams?.expectedNoiDeltaPercent ?? 3.4;
+    const scope2ReductionPct = 28;
+    const coreResult = evaluateBuildingCompoundWhatIf({
+      scenario: 'zeb-retrofit-valuation',
+      buildingId: bId,
+      affectedEquipment: equip,
+      insurancePolicies: policies,
+      contracts,
+      capexYen,
+      expectedNoiDeltaPercent: noiUpliftPct,
+    });
+    const lawIds = [...new Set([
+      ...coreResult.triggeredStatuteLawIds,
+      '354AC0000000049', // 省エネ法
+      '343AC0000000097', // 大気汚染防止法
+      '325AC0000000201', // 建築基準法
+      '324AC0000000100', // 建設業法
+    ])];
+    const governingStatutes = lawIds.map(makeStatuteNodeFromCatalog);
+    const targetCats: BuildingEquipmentAsset['category'][] = ['hvac-chiller', 'dhc-heat'];
+    const highlightedAssets = equip.filter((e) => targetCats.includes(e.category));
+    const corpMap = new Map<string, DynamicMobilityGraphNode>();
+    for (const aec of buildingBimPack?.aecSupplyChain ?? []) {
+      if (aec.corporateNumber13) {
+        corpMap.set(aec.corporateNumber13, makeCorporateNodeFromPack(aec.organizationNameJa, aec.corporateNumber13, aec.role));
+      }
+    }
+    for (const a of highlightedAssets) {
+      if (a.manufacturerCorporateNumber) {
+        corpMap.set(a.manufacturerCorporateNumber, makeCorporateNodeFromPack(a.manufacturerNameJa, a.manufacturerCorporateNumber, '空調/熱源メーカー'));
+      }
+    }
+    const affectedCorporates = [...corpMap.values()].slice(0, 5);
+    const rosenkaMan = valuation?.rosenkaYenPerSqm ? Math.round(valuation.rosenkaYenPerSqm / 10_000) : 3250;
+
+    return {
+      scenarioId,
+      title: `ZEB 改修 × 路線価 × NOI/鑑定額 (${bName})`,
+      subtitle: `外装WWR・空調チラー高効率化 CAPEX ${Math.round(capexYen / 100_000_000 * 10) / 10}億円 vs Scope 2 -${scope2ReductionPct}% / NOI +${noiUpliftPct}%（提案のみ）`,
+      proposalOnly: true,
+      grantsAuthority: false,
+      dataEqualsAuthority: false,
+      deterministic: true,
+      metrics: {
+        primaryCount: scope2ReductionPct,
+        primaryLabel: 'Scope2削減%',
+        secondaryCount: rosenkaMan,
+        secondaryLabel: '路線価万円/m²',
+        statuteCount: governingStatutes.length,
+        corporateCount: affectedCorporates.length,
+      },
+      impactedRoadRids: buildingBimPack ? [buildingBimPack.frontageRoadRid] : [],
+      impactedBuildingRids: [phase4Rid],
+      impactedSiteRids: [],
+      impactedEquipmentRids: highlightedAssets.map((a) => rid('mep-' + a.assetId)),
+      buildingWhatIf: {
+        buildingId: bId,
+        buildingNameJa: bName,
+        riskLevel: coreResult.riskLevel,
+        highlightedStoreyTiers: ['podium-retail', 'office-tower', 'rooftop-mech'],
+        highlightedEquipmentCategories: targetCats,
+        highlightedEquipmentAssetIds: highlightedAssets.map((a) => a.assetId),
+        insuranceExclusionWarnings: coreResult.insuranceExclusionWarnings,
+        impactedContractIds: coreResult.impactedContractIds,
+        triggeredStatuteLawIds: lawIds,
+        coreResult,
+        capexYen,
+        scope2ReductionPct,
+        landPriceYenPerSqm: valuation?.landPriceYenPerSqm,
+        rosenkaYenPerSqm: valuation?.rosenkaYenPerSqm,
+        noiUpliftPct,
+      },
+      governingStatutes,
+      affectedTenders: [],
+      affectedCorporates,
+      affectedCommodities: [],
+      affectedPermits: [],
+      governedBuildings: buildingBimPack ? [{
+        rid: phase4Rid,
+        nameJa: bName,
+        zoningCode: buildingBimPack.zoningCode,
+        heightMeters: buildingBimPack.heightMeters,
+        hasActiveConstruction: false,
+      }] : [],
+      explanationRules: [
+        `改修 CAPEX ${(capexYen / 100_000_000).toFixed(1)}億円 に対し Scope 2 排出量 -${scope2ReductionPct}%、想定 NOI +${noiUpliftPct}%（参考路線価 ${rosenkaMan.toLocaleString()}万円/m²）を試算。`,
+        `対象改修階層（商業ポディウム・高層オフィス外装・屋上冷却塔/チラー）と影響契約 ${coreResult.impactedContractIds.length} 件（DB/PPA/FM）を強調。`,
+        '省エネ法 (354AC0000000049)・大気汚染防止法 第18条の15 (343AC0000000097: 事前アスベスト調査)・建設業法 (324AC0000000100) を抽出。',
+        'proposalOnly · grantsAuthority: false · Data != Authority（不動産鑑定評価・投資助言ではありません）',
+      ],
+    };
+  }
 
   if (scenarioId === 'compound-rain-event-roadwork') {
     const precipitationMmH = input.compoundParams?.precipitationMmH ?? 35;

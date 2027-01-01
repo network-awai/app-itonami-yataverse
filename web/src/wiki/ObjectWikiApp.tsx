@@ -4,7 +4,9 @@ import type { DomainCatalogEntry } from '../../../ontology/catalog/domain-catalo
 import { REALTIME_WIKI_FEATURED_ANCHORS } from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
 import { TOKYO_STATION_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
 import { SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
+import { BUILDING_BIM_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
+import { resolveWikiBuildingDeepLink } from '../earth-map/building-bim-loader.mts';
 import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
 type CatalogResponse = { ok: boolean; domains?: DomainCatalogEntry[] };
@@ -187,6 +189,33 @@ export function ObjectWikiApp() {
             window.history.replaceState(null, '', defaultMobPath);
             void loadCardFromPath(defaultMobPath);
           }
+        } else if (initialDomain === 'tatemono-bim-fudosan') {
+          const initialRid = params.get('rid')?.trim() ?? '';
+          const initialBuilding = params.get('building')?.trim() ?? '';
+          const ridMatch = initialRid
+            ? BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.semanticRid === initialRid)
+            : undefined;
+          const bldgMatch = initialBuilding
+            ? BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.primaryKey === initialBuilding + '-bim')
+            : undefined;
+          const normalizedType = initialTypeRaw.replace(/^:(?:bim|setsubi|kenchiku|tochi|fudosan|kanri|hozen|tenant|keiyaku|hoken|risk|esg|legal)\//, '') || '';
+          if (ridMatch) {
+            const targetPath = '/objects/tatemono-bim-fudosan/' + encodeURIComponent(ridMatch.objectType) + '/' + encodeURIComponent(ridMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (bldgMatch) {
+            const targetPath = '/objects/tatemono-bim-fudosan/' + encodeURIComponent(bldgMatch.objectType) + '/' + encodeURIComponent(bldgMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (normalizedType && initialId) {
+            const targetPath = '/objects/tatemono-bim-fudosan/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(initialId);
+            const fallbackPath = '/objects/tatemono-bim-fudosan/BuildingBim/marunouchi-building-bim';
+            void loadCardFromPath(targetPath, fallbackPath, initialId);
+          } else {
+            const defaultBimPath = '/objects/tatemono-bim-fudosan/BuildingBim/marunouchi-building-bim';
+            window.history.replaceState(null, '', defaultBimPath);
+            void loadCardFromPath(defaultBimPath);
+          }
         } else if (domainEntry) {
           const first = domainEntry.objectTypes[0]!;
           const targetPath = '/objects/' + encodeURIComponent(domainEntry.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root');
@@ -243,6 +272,10 @@ export function ObjectWikiApp() {
     }
     if (d.domainId === 'tokyo-dynamic-mobility') {
       navigate('/objects/tokyo-dynamic-mobility/TransitVehicle/toei-bus-to05-hino-hev');
+      return;
+    }
+    if (d.domainId === 'tatemono-bim-fudosan') {
+      navigate('/objects/tatemono-bim-fudosan/BuildingBim/marunouchi-building-bim');
       return;
     }
     const first = d.objectTypes[0]!;
@@ -478,6 +511,24 @@ export function ObjectWikiApp() {
                   })}
                 </div>
               ) : null}
+              {card.domainId === 'tatemono-bim-fudosan' ? (
+                <div className="wiki-filter-row" data-testid="wiki-building-bim-anchors" style={{ margin: '0.5rem 0 0.8rem', flexWrap: 'wrap' }}>
+                  {BUILDING_BIM_WIKI_FEATURED_ANCHORS.map((anchor) => {
+                    const href = '/objects/tatemono-bim-fudosan/' + encodeURIComponent(anchor.objectType) + '/' + encodeURIComponent(anchor.primaryKey);
+                    const active = card.objectType === anchor.objectType && card.primaryKey === anchor.primaryKey;
+                    return (
+                      <button
+                        key={anchor.objectType + ':' + anchor.primaryKey}
+                        type="button"
+                        className={active ? 'wiki-chip wiki-chip-active' : 'wiki-chip'}
+                        onClick={() => navigate(href)}
+                      >
+                        {`${anchor.objectType}: ${anchor.primaryKey}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="wiki-article-grid">
                 <article>
                   <p className="wiki-lead">{card.summary}</p>
@@ -486,6 +537,9 @@ export function ObjectWikiApp() {
                     <a
                       className="wiki-btn-sumi"
                       href={(() => {
+                        if (card.domainId === 'tatemono-bim-fudosan') {
+                          return resolveWikiBuildingDeepLink(card.primaryKey);
+                        }
                         if (card.domainId === 'tokyo-dynamic-mobility') {
                           const anchor = SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find(
                             (a) => a.objectType === card.objectType && a.primaryKey === card.primaryKey,

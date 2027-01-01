@@ -131,8 +131,27 @@ import {
   type SeamlessLoadedTiles,
 } from './dynamic-mobility-loader.mts';
 import { DYNAMIC_MOBILITY_SQL_PRESETS } from '../sql-worker/dynamic-mobility-datasets.mts';
+import { BUILDING_BIM_SQL_PRESETS } from '../sql-worker/building-bim-datasets.mts';
+import type {
+  BuildingsIndexPayload,
+  PilotBuildingId,
+  SingleBuildingBimPackPayload,
+} from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
+import {
+  loadBuildingsIndexForScale,
+  loadSingleBuildingBimPack,
+  parseBuildingParam,
+  resolvePilotBuildingIdFromFocus,
+  shouldFetchBuildingsIndexForBand,
+  type BimStoreyFilterId,
+} from './building-bim-loader.mts';
+import {
+  BuildingBimDrawer,
+  type BuildingBimDrawerTabId,
+} from './BuildingBimDrawer.js';
 import {
   evaluateSubEarthVertexWhatIf,
+  isBuildingVertexScenario,
   parseSubEarthVertexParam,
   type SubEarthVertexScenarioId,
 } from './sub-earth-vertex-whatif.mts';
@@ -614,6 +633,23 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const semanticGraphFetchedRef = useRef<boolean>(false);
   const subEarthGraphPromiseRef = useRef<Promise<SubEarthSemanticGraphPayload | null> | null>(null);
 
+  // Phase 6B single-building lazy BIM state (ZERO fetches on L4..L-1.5; L-2 = index only; L-2.5..L-3 = 1 pack only).
+  const [buildingsIndex, setBuildingsIndex] = useState<BuildingsIndexPayload | null>(null);
+  const [selectedBimBuildingId, setSelectedBimBuildingId] = useState<PilotBuildingId | null>(() =>
+    typeof window !== 'undefined'
+      ? parseBuildingParam(window.location.search, window.location.hash)
+      : null,
+  );
+  const [activeBimPack, setActiveBimPack] = useState<SingleBuildingBimPackPayload | null>(null);
+  const [bimPackStatus, setBimPackStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [bimPackError, setBimPackError] = useState<string | null>(null);
+  const [bimStoreyFilter, setBimStoreyFilter] = useState<BimStoreyFilterId>('all');
+  const [bimShowMep, setBimShowMep] = useState<boolean>(true);
+  const [bimDrawerTab, setBimDrawerTab] = useState<BuildingBimDrawerTabId>('bim-mep');
+  const bimIndexFetchedRef = useRef<boolean>(false);
+  const bimLoadedBuildingIdsRef = useRef<Set<string>>(new Set());
+  const bimFetchCountRef = useRef<number>(0);
+
   // Strict scale-gated L0 data materialization: ZERO airport/route/temporal work when viewing L1–L4.
   const geoData = useMemo(() => (isEarthScale ? materializeGeoDatasets() : null), [isEarthScale]);
   const unanchoredDomains = useMemo(() => (isEarthScale ? getUnanchoredConceptualDomains() : []), [isEarthScale]);
@@ -783,6 +819,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       const nextTime = parseCosmicTimeParam(window.location.search, anchorEpochMs, window.location.hash);
       setEpochMs(nextTime);
       setFocusedSubEarthRid(parseSubEarthFocusParam(window.location.search, window.location.hash));
+      setSelectedBimBuildingId(parseBuildingParam(window.location.search, window.location.hash));
       const nextSubVtx = parseSubEarthVertexParam(window.location.search, window.location.hash);
       if (nextSubVtx) {
         setSubEarthVertexScenario(nextSubVtx);
@@ -888,6 +925,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     if (!nextIsMap) {
       setFocusedSubEarthRid(null);
       setSubEarthSelectedMeta(null);
+      setSelectedBimBuildingId(null);
+      setActiveBimPack(null);
     }
     if (nextBand === 'L3' || nextBand === 'L4') {
       setVertexOpen(false);
@@ -901,6 +940,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         const url = new URL(window.location.href);
         if (nextBand === 'L0') url.searchParams.delete('scale');
         else url.searchParams.set('scale', nextBand);
+        if (nextBand !== 'L-2.5' && nextBand !== 'L-3') {
+          url.searchParams.delete('building');
+        }
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       } catch { /* ignore history errors */ }
     }
@@ -1246,6 +1288,78 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, [isDynamicBandActive, apiBaseUrl]);
 
+  // STRICTLY lazy-load 1.2 KiB buildings-index ONLY at L-2..L-4 (ZERO fetches on L4..L-1.5!).
+  useEffect(() => {
+    if (!shouldFetchBuildingsIndexForBand(activeScaleBand)) return;
+    if (buildingsIndex) return;
+    let cancelled = false;
+    void loadBuildingsIndexForScale({ band: activeScaleBand, baseUrl: apiBaseUrl })
+      .then((res) => {
+        if (res.fetched) {
+          bimFetchCountRef.current += 1;
+        }
+        if (res.index) {
+          bimIndexFetchedRef.current = true;
+          if (!cancelled) setBuildingsIndex(res.index);
+        }
+      })
+      .catch(() => { /* leave non-fatal indicator off */ });
+    return () => { cancelled = true; };
+  }, [activeScaleBand, buildingsIndex, apiBaseUrl]);
+
+  // STRICTLY lazy-load ONLY the 1 selected building BIM pack at L-2.5..L-3 (0 packs on L4..L-2!).
+  useEffect(() => {
+    if ((activeScaleBand !== 'L-2.5' && activeScaleBand !== 'L-3') || !selectedBimBuildingId) {
+      setActiveBimPack(null);
+      setBimPackStatus('idle');
+      setBimPackError(null);
+      return;
+    }
+    let cancelled = false;
+    setBimPackStatus('loading');
+    setBimPackError(null);
+    void loadSingleBuildingBimPack({
+      band: activeScaleBand,
+      buildingId: selectedBimBuildingId,
+      baseUrl: apiBaseUrl,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.fetched && !res.fromCache) {
+          bimFetchCountRef.current += 1;
+        }
+        if (res.pack) {
+          bimLoadedBuildingIdsRef.current.add(res.pack.buildingId);
+          setActiveBimPack(res.pack);
+          setBimPackStatus('ready');
+          setFocusedSubEarthRid(null);
+          setSubEarthSelectedMeta(null);
+          if (workerRef.current) {
+            workerRef.current.postMessage({
+              type: 'update-building-bim-datasets',
+              buildingBimPack: res.pack,
+            });
+          }
+          setCameraCommandTarget({
+            longitude: res.pack.lon + 0.00052,
+            latitude: res.pack.lat - 0.00022,
+            zoom: activeScaleBand === 'L-3' ? 16.9 : 16.45,
+            pitch: 60,
+            bearing: -22,
+            animate: true,
+          });
+          setCameraCommandNonce((n) => n + 1);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setBimPackStatus('error');
+          setBimPackError(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [activeScaleBand, selectedBimBuildingId, apiBaseUrl]);
+
   // Spawn self-hosted client SQL Web Worker with mount-geo (0 network calls, 0 server SQL).
   const ensureSqlWorker = useCallback((): Worker | null => {
     if (typeof Worker === 'undefined') return null;
@@ -1295,9 +1409,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       domainLinks: domainShardsState.data?.links ?? [],
       semanticGraph: subEarthGraphState.graph ?? null,
       dynamicSnapshot: dynamicSnapshot ?? null,
+      buildingBimPack: activeBimPack ?? null,
     });
     return w;
-  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links, subEarthGraphState.graph, dynamicSnapshot]);
+  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links, subEarthGraphState.graph, dynamicSnapshot, activeBimPack]);
 
   useEffect(() => {
     if (!workerRef.current) return;
@@ -1324,6 +1439,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       dynamicSnapshot,
     });
   }, [dynamicSnapshot]);
+
+  useEffect(() => {
+    if (!workerRef.current) return;
+    workerRef.current.postMessage({
+      type: 'update-building-bim-datasets',
+      buildingBimPack: activeBimPack ?? null,
+    });
+  }, [activeBimPack]);
 
   const runClientSqlAsync = useCallback((sql: string): Promise<Record<string, unknown>> => {
     const w = ensureSqlWorker();
@@ -1400,16 +1523,42 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, [isSubEarthScale, sqlOpen, focusedSubEarthRid, vertexOpen, subEarthVertexScenario, ensureTokyoSemanticGraph, ensureSqlWorker, runClientSqlAsync]);
 
+  const handleSelectBimBuilding = useCallback((id: PilotBuildingId | null) => {
+    setSelected(null);
+    setSelectedCosmic(null);
+    setSelectedBimBuildingId(id);
+    if (id) {
+      setFocusedSubEarthRid(null);
+      setSubEarthSelectedMeta(null);
+      setBimStoreyFilter('all');
+    } else {
+      setActiveBimPack(null);
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (id) url.searchParams.set('building', id);
+        else url.searchParams.delete('building');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch { /* ignore history errors */ }
+    }
+  }, []);
+
   const handleSelectSubEarthObject = useCallback((
     rid: string,
     meta?: { label: string; kind: string; building?: L2PlateauBuilding; streetObj?: L3StreetObject },
   ) => {
+    const bimMatch = resolvePilotBuildingIdFromFocus(rid);
+    if (bimMatch && (activeScaleBand === 'L-2.5' || activeScaleBand === 'L-3')) {
+      handleSelectBimBuilding(bimMatch);
+      return;
+    }
     setSelected(null);
     setSelectedCosmic(null);
     setFocusedSubEarthRid(rid);
     setSubEarthSelectedMeta(meta ?? null);
     void ensureTokyoSemanticGraph();
-  }, [ensureTokyoSemanticGraph]);
+  }, [activeScaleBand, handleSelectBimBuilding, ensureTokyoSemanticGraph]);
 
   useEffect(() => {
     if (sqlOpen && sqlState.rows.length === 0 && !sqlState.busy && !sqlState.error) {
@@ -1616,13 +1765,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const subEarthVertexResult = useMemo(() => {
     if (!isSubEarthScale || !vertexOpen) return null;
     return evaluateSubEarthVertexWhatIf({
-      scenarioId: subEarthVertexScenario ?? 'compound-rain-event-roadwork',
+      scenarioId: subEarthVertexScenario ?? (activeBimPack ? 'building-flood-substation-bi' : 'compound-rain-event-roadwork'),
       graph: subEarthGraphState.graph,
       buildings: subEarthActiveBuildings,
       streetObjects: subEarthActiveStreetObjects,
       dynamicSnapshot,
+      buildingBimPack: activeBimPack,
     });
-  }, [isSubEarthScale, vertexOpen, subEarthVertexScenario, subEarthGraphState.graph, subEarthActiveBuildings, subEarthActiveStreetObjects, dynamicSnapshot]);
+  }, [isSubEarthScale, vertexOpen, subEarthVertexScenario, subEarthGraphState.graph, subEarthActiveBuildings, subEarthActiveStreetObjects, dynamicSnapshot, activeBimPack]);
 
   const unifiedSubEarthGraph = useMemo(
     () => mergeSubEarthSemanticGraphs(subEarthGraphState.graph, dynamicSnapshot?.graph ?? null),
@@ -1784,6 +1934,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       focusedSubEarthRid,
       subEarthTraversalDomains: subEarthTraversal?.domainsReached ?? [],
       subEarthVertexScenarioId: isSubEarthScale && vertexOpen ? (subEarthVertexScenario ?? 'roadwork-art77') : null,
+      bimIndexFetched: bimIndexFetchedRef.current,
+      bimLoadedBuildingIds: [...bimLoadedBuildingIdsRef.current],
+      bimFetchedBuildingIds: [...bimLoadedBuildingIdsRef.current],
+      bimFetchCount: bimFetchCountRef.current,
+      selectedBimBuildingId,
+      activeStoreyFilter: bimStoreyFilter,
+      bimShowMep,
+      bimElementCount: activeBimPack?.bimElements.length ?? 0,
+      bimMepCount: activeBimPack?.equipmentAssets.length ?? 0,
+      bimE2eeSlotCount: activeBimPack ? activeBimPack.contracts.filter((c) => c.visibilityTier === 'private-e2ee').length : 0,
+      bimServerSqlCalls: 0,
       vertexOpen,
       vertexScenarioId: isSubEarthScale && vertexOpen
         ? (subEarthVertexScenario ?? 'roadwork-art77')
@@ -1835,8 +1996,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         setSqlOpen(Boolean(open));
         if (presetSql) {
           setSqlText(presetSql);
+          const w = ensureSqlWorker();
+          if (w && activeBimPack) {
+            w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+          }
           void runClientSqlAsync(presetSql);
         }
+      },
+      selectBimBuilding: (id: PilotBuildingId | null) => handleSelectBimBuilding(id),
+      setBimStoreyFilter: (f: BimStoreyFilterId) => setBimStoreyFilter(f),
+      setBimShowMep: (show: boolean) => setBimShowMep(Boolean(show)),
+      setBimDrawerTab: (tab: BuildingBimDrawerTabId) => setBimDrawerTab(tab),
+      openBuildingVertex: (scn: SubEarthVertexScenarioId) => {
+        setSubEarthVertexScenario(scn);
+        setVertexOpen(true);
       },
       setTemporalLayer: (l: TemporalLayerId) => switchTemporalLayer(l),
       setDomainFilter: (f: L0DomainFilterId) => setDomainFilter(f),
@@ -1892,8 +2065,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     switchScale,
     switchTemporalLayer,
     handleSelectSubEarthObject,
+    handleSelectBimBuilding,
+    ensureSqlWorker,
     ensureTokyoSemanticGraph,
     runClientSqlAsync,
+    selectedBimBuildingId,
+    activeBimPack,
+    bimStoreyFilter,
+    bimShowMep,
   ]);
 
   const scenario = useMemo(() => {
@@ -3450,7 +3629,33 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return { outbound: localAirports, inbound: localDomains };
   }, [isEarthScale, selected, routesByAirport, airportsList, domainAnchorsList, activeRealtimeData, activeDomainShardsData]);
 
-  const subEarthObjectView = isSubEarthScale && focusedSubEarthRid ? (
+  const bimDrawerVisible = (activeScaleBand === 'L-2.5' || activeScaleBand === 'L-3') && selectedBimBuildingId !== null;
+  const matchedL2BimBuildingId = focusedSubEarthRid ? resolvePilotBuildingIdFromFocus(focusedSubEarthRid) : null;
+
+  const subEarthObjectView = bimDrawerVisible ? (
+    <BuildingBimDrawer
+      pack={activeBimPack}
+      status={bimPackStatus}
+      error={bimPackError}
+      activeTab={bimDrawerTab}
+      onChangeTab={setBimDrawerTab}
+      onClose={() => handleSelectBimBuilding(null)}
+      onOpenVertexScenario={(scn) => {
+        setSubEarthVertexScenario(scn);
+        setVertexOpen(true);
+      }}
+      onRun8HopSql={() => {
+        const sql = BUILDING_BIM_SQL_PRESETS[0]!.sql;
+        setSqlOpen(true);
+        setSqlText(sql);
+        const w = ensureSqlWorker();
+        if (w && activeBimPack) {
+          w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+        }
+        void runClientSqlAsync(sql);
+      }}
+    />
+  ) : isSubEarthScale && focusedSubEarthRid ? (
     <aside className="yv-earth-object-drawer yv-sub-earth-drawer" data-testid="earth-object-view" aria-label="Sub-Earth 7-Hop Object View">
       <div className="yv-earth-drawer-head">
         <span className="yv-earth-type-badge">
@@ -3594,18 +3799,32 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       ) : null}
 
       <div className="yv-earth-action-grid">
-        <button
-          type="button"
-          className="yv-earth-action-btn yv-earth-action-primary"
-          data-testid="object-open-vertex"
-          onClick={() => {
-            setSubEarthVertexScenario('compound-rain-event-roadwork');
-            setVertexOpen(true);
-            void ensureTokyoSemanticGraph();
-          }}
-        >
-          複合 What-if
-        </button>
+        {matchedL2BimBuildingId && activeScaleBand === 'L-2' ? (
+          <button
+            type="button"
+            className="yv-earth-action-btn yv-earth-action-primary"
+            data-testid="open-bim-slice-l25"
+            onClick={() => {
+              switchScaleBand('L-2.5');
+              handleSelectBimBuilding(matchedL2BimBuildingId);
+            }}
+          >
+            3D BIM スライス (L-2.5)
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="yv-earth-action-btn yv-earth-action-primary"
+            data-testid="object-open-vertex"
+            onClick={() => {
+              setSubEarthVertexScenario('compound-rain-event-roadwork');
+              setVertexOpen(true);
+              void ensureTokyoSemanticGraph();
+            }}
+          >
+            複合 What-if
+          </button>
+        )}
         <a
           className="yv-earth-action-btn"
           data-testid="object-open-wiki"
@@ -3996,8 +4215,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   const subEarthVertexPanel = isSubEarthScale && vertexOpen && subEarthVertexResult ? (
     <aside
-      className={activeScaleBand === 'L-3'
-        ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-dynamic'
+      className={bimDrawerVisible
+        ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-bim'
         : isDynamicBandActive
           ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-dynamic'
           : 'yv-earth-vertex-panel yv-sub-earth-vertex-panel'}
@@ -4005,7 +4224,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       aria-label="Tokyo Station Compound Vertex What-if"
     >
       <div className="yv-earth-drawer-head">
-        <span className="yv-earth-type-badge">Vertex · Urban &amp; Compliance</span>
+        <span className="yv-earth-type-badge">
+          {isBuildingVertexScenario(subEarthVertexResult.scenarioId)
+            ? 'Vertex · Building Lifecycle What-if'
+            : 'Vertex · Urban & Compliance'}
+        </span>
         <button type="button" className="atg-icon-close" aria-label="Close Vertex panel" onClick={() => setVertexOpen(false)}>×</button>
       </div>
       <div className="yv-proposal-badge" data-testid="vertex-proposal-badge">
@@ -4015,6 +4238,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       <p className="yv-earth-pop-note" style={{ marginTop: 0, marginBottom: '0.45rem' }}>{subEarthVertexResult.subtitle}</p>
       <div className="yv-earth-whatif-row">
         {([
+          ['building-flood-substation-bi', '浸水1.5m×地下変電×BI'],
+          ['building-elevator-recall-art12', '昇降機リコール×12条免責'],
+          ['building-zeb-retrofit-valuation', 'ZEB改修×路線価×NOI'],
           ['compound-rain-event-roadwork', '豪雨×フォーラム×工事'],
           ['weight-recall-audit', '重量制限×リコール'],
           ['roadwork-art77', '道路交通法 77条'],
@@ -4029,13 +4255,32 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             aria-pressed={subEarthVertexResult.scenarioId === id}
             onClick={() => {
               setSubEarthVertexScenario(id);
-              void ensureTokyoSemanticGraph();
+              if (!isBuildingVertexScenario(id)) {
+                void ensureTokyoSemanticGraph();
+              }
             }}
           >
             {label}
           </button>
         ))}
       </div>
+      {subEarthVertexResult.buildingWhatIf ? (
+        <div className="yv-bim-vertex-status-row" data-testid="bim-vertex-risk-summary">
+          <span className={'yv-bim-risk-badge yv-bim-risk-' + subEarthVertexResult.buildingWhatIf.riskLevel}>
+            {`riskLevel: ${subEarthVertexResult.buildingWhatIf.riskLevel}`}
+          </span>
+          <span className="yv-sub-earth-mono">
+            {`影響契約 ${subEarthVertexResult.buildingWhatIf.impactedContractIds.length}件 · 強調階層: ${subEarthVertexResult.buildingWhatIf.highlightedStoreyTiers.join(', ')}`}
+          </span>
+        </div>
+      ) : null}
+      {subEarthVertexResult.buildingWhatIf && subEarthVertexResult.buildingWhatIf.insuranceExclusionWarnings.length > 0 ? (
+        <div className="yv-bim-vertex-warning" data-testid="bim-vertex-exclusion-warning">
+          {subEarthVertexResult.buildingWhatIf.insuranceExclusionWarnings.slice(0, 2).map((w) => (
+            <div key={w}>{'⚠ ' + w}</div>
+          ))}
+        </div>
+      ) : null}
       <div className="yv-earth-delta-strip">
         <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
           <span>{subEarthVertexResult.metrics.primaryLabel}</span>
@@ -4342,7 +4587,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   const sqlDrawer = sqlOpen ? (
     <section
-      className={isSubEarthScale && focusedSubEarthRid ? 'yv-earth-sql-drawer yv-earth-sql-drawer-split' : 'yv-earth-sql-drawer'}
+      className={isSubEarthScale && (focusedSubEarthRid || bimDrawerVisible) ? 'yv-earth-sql-drawer yv-earth-sql-drawer-split' : 'yv-earth-sql-drawer'}
       data-testid="earth-sql-drawer"
       aria-label="Client Geo SQL drawer"
     >
@@ -4353,16 +4598,23 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         <button type="button" className="atg-icon-close" aria-label="Close SQL drawer" onClick={() => setSqlOpen(false)}>×</button>
       </div>
       <div className="yv-earth-whatif-row" style={{ marginTop: '0.2rem' }}>
-        {(isSubEarthScale
-          ? [...DYNAMIC_MOBILITY_SQL_PRESETS, ...EARTH_MAP_SQL_PRESETS.slice(0, 2)]
-          : [...EARTH_MAP_SQL_PRESETS, ...DYNAMIC_MOBILITY_SQL_PRESETS]
+        {(activeBimPack && isSubEarthScale
+          ? [...BUILDING_BIM_SQL_PRESETS, ...DYNAMIC_MOBILITY_SQL_PRESETS]
+          : isSubEarthScale
+            ? [...DYNAMIC_MOBILITY_SQL_PRESETS, ...EARTH_MAP_SQL_PRESETS.slice(0, 2)]
+            : [...EARTH_MAP_SQL_PRESETS, ...DYNAMIC_MOBILITY_SQL_PRESETS]
         ).map((p) => (
           <button
             key={p.id}
             type="button"
+            data-testid={'sql-preset-' + p.id}
             className="yv-earth-link-chip"
             onClick={() => {
               setSqlText(p.sql);
+              const w = ensureSqlWorker();
+              if (w && activeBimPack) {
+                w.postMessage({ type: 'update-building-bim-datasets', buildingBimPack: activeBimPack });
+              }
               runClientSql(p.sql);
             }}
           >
@@ -4937,6 +5189,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             vertexHighlight={subEarthVertexResult}
             cameraCommandNonce={cameraCommandNonce}
             cameraCommandTarget={cameraCommandTarget}
+            buildingsIndex={buildingsIndex}
+            selectedBimBuildingId={selectedBimBuildingId}
+            activeBimPack={activeBimPack}
+            bimStoreyFilter={bimStoreyFilter}
+            bimShowMep={bimShowMep}
+            onSelectBimBuilding={handleSelectBimBuilding}
+            onChangeBimStoreyFilter={setBimStoreyFilter}
+            onToggleBimShowMep={() => setBimShowMep((v) => !v)}
+            onSelectBimMepAsset={() => {
+              setBimDrawerTab('bim-mep');
+            }}
             onPersistentMapViewMount={() => {
               persistentMapViewMountsRef.current += 1;
             }}
