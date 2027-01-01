@@ -1,13 +1,37 @@
-// AWAI-4801: Self-hosted 3D Sub-Earth Tokyo Station / Marunouchi renderer (L-1 City, L-2 3D Buildings, L-3 Street Objects).
-// Uses deck.gl 9.4.2 MapView with pitched 3D perspective and Sumi & Washi architectural ground plate.
+// AWAI-4801 + AWAI-5045: Single persistent deck.gl 9.4.2 MapView across L-0.5 <-> L-3
+// (Japan Archipelago -> Tokyo Metro -> Central Tokyo / 250m Flow -> PLATEAU 3D -> Block/Underground -> Street/Vehicles).
+// Zero scene teardown, continuous pitch ramp (0° -> 18° -> 38° -> 52° -> 58° -> 64°),
+// 0.35 log10 smoothstep cross-fade, smooth 3D building rise (0 -> 1), persistent parent backdrop
+// (Japan, Tokyo Bay, Sumida/Nihonbashi rivers, rail corridors, Imperial Palace moat), and all 6
+// dynamic urban/mobility overlays (JMA weather, events, k>=15 flow, underground, traffic, vehicles).
 // ZERO external map tiles, ZERO node:* imports, ZERO external network requests.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, ReactElement } from 'react';
 import type { YataverseTheme } from '../atg/theme.mjs';
+import type {
+  DynamicVehicleRecord,
+  HumanFlowMeshCell,
+  RoadLinkTelemetry,
+  UndergroundPassageRecord,
+  UrbanEventRecord,
+} from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
 import {
-  SUB_EARTH_SCALE_FRAMES,
-  type SubEarthViewScaleId,
-} from './continuous-scale-zoom.mts';
+  JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+  SEAMLESS_BAND_SPEC_MAP,
+  SUMIDA_NIHONBASHI_WATERWAYS,
+  TOKYO_BAY_WATER_POLYGON,
+  computeSeamlessScaleBlend,
+  viewSpanKmFromMapZoom,
+  type SeamlessScaleBandId,
+} from './seamless-scale-controller.mts';
+import type {
+  BridgeGeoLine,
+  BridgeJapanAnchor,
+  BridgeLMinus05JapanPayload,
+  BridgeLMinus15WardPayload,
+  BridgeLMinus25UndergroundPayload,
+  DynamicSnapshotApiResponse,
+} from './dynamic-mobility-loader.mts';
 import type {
   L1RailCorridor,
   L1RoadArtery,
@@ -24,16 +48,41 @@ import type { SubEarthVertexWhatIfResult } from './sub-earth-vertex-whatif.mts';
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
 type DeckCoreMap = Record<string, unknown>;
 
+export interface DynamicOverlayToggles {
+  readonly weather: boolean;
+  readonly events: boolean;
+  readonly humanFlow: boolean;
+  readonly underground: boolean;
+  readonly traffic: boolean;
+  readonly vehicles: boolean;
+}
+
+export interface SubEarthCameraTelemetry {
+  readonly zoom: number;
+  readonly pitch: number;
+  readonly bearing: number;
+  readonly longitude: number;
+  readonly latitude: number;
+  readonly buildingElevationScale: number;
+  readonly primaryBand: SeamlessScaleBandId;
+  readonly log10Km: number;
+}
+
 export interface SubEarthTokyoSceneProps {
-  readonly activeScale: SubEarthViewScaleId;
+  readonly activeBand: SeamlessScaleBandId;
   readonly theme: YataverseTheme;
   readonly webGlOk: boolean;
   readonly DeckGLComponent: ComponentType<Record<string, unknown>> | null;
   readonly layersModule: DeckLayersMap | null;
   readonly coreModule: DeckCoreMap | null;
+  readonly lMinus05Data: BridgeLMinus05JapanPayload | null;
   readonly l1Data: SubEarthL1CityPayload | null;
+  readonly lMinus15Data: BridgeLMinus15WardPayload | null;
   readonly l2Data: SubEarthL2BuildingsPayload | null;
+  readonly lMinus25Data: BridgeLMinus25UndergroundPayload | null;
   readonly l3Data: SubEarthL3StreetPayload | null;
+  readonly dynamicSnapshot: DynamicSnapshotApiResponse | null;
+  readonly overlays: DynamicOverlayToggles;
   readonly status: 'idle' | 'loading' | 'ready' | 'error';
   readonly error: string | null;
   readonly verifiedTileIds: readonly string[];
@@ -41,9 +90,17 @@ export interface SubEarthTokyoSceneProps {
   readonly selectedRid: string | null;
   readonly vertexOpen: boolean;
   readonly vertexHighlight: SubEarthVertexWhatIfResult | null;
-  readonly resetNonce: number;
-  readonly entryZoom?: number | null;
-  readonly onSubEarthZoomChange?: (zoom: number) => void;
+  readonly cameraCommandNonce: number;
+  readonly cameraCommandTarget?: {
+    readonly longitude: number;
+    readonly latitude: number;
+    readonly zoom: number;
+    readonly pitch: number;
+    readonly bearing: number;
+    readonly animate?: boolean;
+  } | null;
+  readonly onPersistentMapViewMount?: () => void;
+  readonly onCameraTelemetryChange?: (t: SubEarthCameraTelemetry) => void;
   readonly onSelectObject: (rid: string, meta?: { label: string; kind: string; building?: L2PlateauBuilding; streetObj?: L3StreetObject }) => void;
   readonly onWebGlError: () => void;
 }
@@ -59,10 +116,10 @@ interface SubEarthViewState {
 }
 
 const PLATE_BOUNDS = {
-  minLon: 139.72,
-  minLat: 35.64,
-  maxLon: 139.82,
-  maxLat: 35.72,
+  minLon: 138.85,
+  minLat: 35.15,
+  maxLon: 140.55,
+  maxLat: 36.25,
 };
 
 const DRAFTING_PLATE_POLY: ReadonlyArray<[number, number]> = [
@@ -73,7 +130,16 @@ const DRAFTING_PLATE_POLY: ReadonlyArray<[number, number]> = [
   [PLATE_BOUNDS.minLon, PLATE_BOUNDS.minLat],
 ];
 
-// Subtle Imperial Palace moat architectural reference band on the west edge of Marunouchi.
+// Wide Pacific/Japan backdrop sea plate for L-0.5 so zero dark canvas void appears.
+const JAPAN_SEA_PLATE_POLY: ReadonlyArray<[number, number]> = [
+  [118, 22],
+  [156, 22],
+  [156, 50],
+  [118, 50],
+  [118, 22],
+];
+
+// Tokyo Imperial Palace moat architectural reference band west of Marunouchi.
 const IMPERIAL_MOAT_POLY: ReadonlyArray<[number, number]> = [
   [139.7495, 35.6730],
   [139.7568, 35.6745],
@@ -87,16 +153,40 @@ const IMPERIAL_MOAT_POLY: ReadonlyArray<[number, number]> = [
 
 const ARCHITECTURAL_GRID_PATHS: ReadonlyArray<{ path: [number, number][] }> = (() => {
   const lines: Array<{ path: [number, number][] }> = [];
-  const dLon = 0.0022; // ~200m
-  const dLat = 0.0018; // ~200m
-  for (let lon = PLATE_BOUNDS.minLon; lon <= PLATE_BOUNDS.maxLon; lon += dLon) {
-    lines.push({ path: [[lon, PLATE_BOUNDS.minLat], [lon, PLATE_BOUNDS.maxLat]] });
+  const dLon = 0.0022;
+  const dLat = 0.0018;
+  for (let lon = 139.71; lon <= 139.83; lon += dLon) {
+    lines.push({ path: [[lon, 35.63], [lon, 35.73]] });
   }
-  for (let lat = PLATE_BOUNDS.minLat; lat <= PLATE_BOUNDS.maxLat; lat += dLat) {
-    lines.push({ path: [[PLATE_BOUNDS.minLon, lat], [PLATE_BOUNDS.maxLon, lat]] });
+  for (let lat = 35.63; lat <= 35.73; lat += dLat) {
+    lines.push({ path: [[139.71, lat], [139.83, lat]] });
   }
   return lines;
 })();
+
+const REGIONAL_GRID_PATHS: ReadonlyArray<{ path: [number, number][] }> = (() => {
+  const lines: Array<{ path: [number, number][] }> = [];
+  for (let lon = 126; lon <= 148; lon += 2) {
+    lines.push({ path: [[lon, 25], [lon, 47]] });
+  }
+  for (let lat = 26; lat <= 46; lat += 2) {
+    lines.push({ path: [[124, lat], [150, lat]] });
+  }
+  return lines;
+})();
+
+const TRAFFIC_LINK_POLYLINES: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>> = Object.freeze({
+  'traffic-sotobori-nb': [[139.7662, 35.6746], [139.7676, 35.6780], [139.7690, 35.6810], [139.7703, 35.6840], [139.7717, 35.6876]],
+  'traffic-sotobori-sb': [[139.7712, 35.6876], [139.7698, 35.6840], [139.7685, 35.6810], [139.7671, 35.6780], [139.7657, 35.6746]],
+  'traffic-gyoko': [[139.7595, 35.68195], [139.7618, 35.68165], [139.7639, 35.68135], [139.76494, 35.68124]],
+  'traffic-eitai': [[139.7568, 35.6861], [139.7625, 35.6849], [139.7664, 35.6842], [139.7708, 35.6832], [139.7755, 35.6821]],
+  'traffic-yaesu': [[139.7681, 35.6806], [139.7702, 35.6800], [139.7728, 35.6793], [139.7756, 35.6786]],
+  'traffic-naka-dori': [[139.7606, 35.6752], [139.7617, 35.6781], [139.7628, 35.6811], [139.7638, 35.6841], [139.7646, 35.6865]],
+  'traffic-uchibori': [[139.7574, 35.6752], [139.7586, 35.6792], [139.7598, 35.6832], [139.7606, 35.6872]],
+  'traffic-harumi': [[139.7582, 35.6752], [139.7622, 35.6736], [139.7664, 35.6720], [139.7702, 35.6705]],
+  'traffic-chuo': [[139.7712, 35.6755], [139.7724, 35.6790], [139.7736, 35.6824], [139.7745, 35.6848]],
+  'traffic-kajibashi': [[139.7620, 35.6781], [139.7652, 35.6774], [139.7680, 35.6768], [139.7718, 35.6760]],
+});
 
 const PRIORITY_L2_BUILDING_SLUGS = new Set([
   'bldg-tokyo-station-marunouchi',
@@ -133,6 +223,10 @@ const SHORT_POSE_LABELS: Readonly<Record<string, string>> = Object.freeze({
 function ridSlug(rid: string): string {
   const parts = rid.split('.');
   return parts[parts.length - 1] ?? rid;
+}
+
+function a255(alpha01: number): number {
+  return Math.max(0, Math.min(255, Math.round(alpha01 * 255)));
 }
 
 function buildZoningPolygon(d: L1ZoningDistrict): Array<[number, number]> {
@@ -199,18 +293,60 @@ function buildCameraConePolygon(scene: L3StreetViewScene, rangeMeters = 64): Arr
   return pts;
 }
 
-function buildCircleRing(lon: number, lat: number, radiusMeters: number, segs = 28): Array<[number, number]> {
+function buildDashedCircleSegments(
+  lon: number,
+  lat: number,
+  radiusMeters: number,
+  altMeters = 4,
+  dashCount = 12,
+): Array<{ path: Array<[number, number, number]> }> {
   const mPerDegLat = 110_950;
   const mPerDegLon = 111_320 * Math.cos((lat * Math.PI) / 180);
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i <= segs; i += 1) {
-    const a = (i / segs) * Math.PI * 2;
-    pts.push([
-      lon + (Math.cos(a) * radiusMeters) / mPerDegLon,
-      lat + (Math.sin(a) * radiusMeters) / mPerDegLat,
-    ]);
+  const segs: Array<{ path: Array<[number, number, number]> }> = [];
+  const step = (Math.PI * 2) / dashCount;
+  for (let i = 0; i < dashCount; i += 1) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.56;
+    const am = (a0 + a1) / 2;
+    segs.push({
+      path: [
+        [lon + (Math.cos(a0) * radiusMeters) / mPerDegLon, lat + (Math.sin(a0) * radiusMeters) / mPerDegLat, altMeters],
+        [lon + (Math.cos(am) * radiusMeters) / mPerDegLon, lat + (Math.sin(am) * radiusMeters) / mPerDegLat, altMeters],
+        [lon + (Math.cos(a1) * radiusMeters) / mPerDegLon, lat + (Math.sin(a1) * radiusMeters) / mPerDegLat, altMeters],
+      ],
+    });
   }
-  return pts;
+  return segs;
+}
+
+function buildDashedPolylineSegments(
+  coords: ReadonlyArray<readonly [number, number]>,
+  altMeters = 6,
+  dashMeters = 26,
+  gapMeters = 18,
+): Array<{ path: Array<[number, number, number]> }> {
+  const out: Array<{ path: Array<[number, number, number]> }> = [];
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const [lon0, lat0] = coords[i]!;
+    const [lon1, lat1] = coords[i + 1]!;
+    const meanLat = (lat0 + lat1) / 2;
+    const dx = (lon1 - lon0) * 111_320 * Math.cos((meanLat * Math.PI) / 180);
+    const dy = (lat1 - lat0) * 110_950;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) continue;
+    const stride = dashMeters + gapMeters;
+    for (let s = 0; s < len; s += stride) {
+      const t0 = s / len;
+      const t1 = Math.min(1, (s + dashMeters) / len);
+      out.push({
+        path: [
+          [lon0 + (lon1 - lon0) * t0, lat0 + (lat1 - lat0) * t0, altMeters],
+          [lon0 + (lon1 - lon0) * t1, lat0 + (lat1 - lat0) * t1, altMeters],
+        ],
+      });
+    }
+  }
+  return out;
 }
 
 function buildingColor(
@@ -219,10 +355,12 @@ function buildingColor(
   isHighlighted: boolean,
   isSelected: boolean,
   translucent: boolean,
+  alphaMul: number,
 ): [number, number, number, number] {
-  const alpha = translucent ? (isHighlighted || isSelected ? 220 : 122) : 246;
-  if (isSelected) return [225, 58, 22, 255];
-  if (isHighlighted) return [214, 48, 22, translucent ? 225 : 252];
+  const baseAlpha = translucent ? (isHighlighted || isSelected ? 225 : 145) : 244;
+  const alpha = Math.max(0, Math.min(255, Math.round(baseAlpha * alphaMul)));
+  if (isSelected) return [225, 58, 22, alpha];
+  if (isHighlighted) return [214, 48, 22, alpha];
   if (b.usageClass === 'station-heritage') {
     return isNight ? [196, 86, 62, alpha] : [166, 70, 50, alpha];
   }
@@ -238,12 +376,36 @@ function buildingColor(
       alpha,
     ];
   }
-  // Sumi & Washi architectural model palette: warm alabaster/ivory low-rise to cool slate high-rise.
   return [
     Math.round(236 - 56 * t),
     Math.round(231 - 52 * t),
     Math.round(220 - 44 * t),
     alpha,
+  ];
+}
+
+function trafficColor(congestionIndex: number, laneClosure: boolean, isHighlighted: boolean): [number, number, number, number] {
+  if (isHighlighted) return [185, 56, 21, 255];
+  if (laneClosure || congestionIndex >= 0.6) return [217, 72, 15, 240];
+  if (congestionIndex >= 0.45) return [202, 138, 4, 232];
+  return [15, 118, 110, 220];
+}
+
+function flowMeshColor(density: number, rainShiftActive: boolean): [number, number, number, number] {
+  const t = Math.max(0, Math.min(1, (density - 0.1) / 0.24));
+  if (rainShiftActive) {
+    return [
+      Math.round(14 + 34 * t),
+      Math.round(116 + 52 * t),
+      Math.round(144 + 78 * t),
+      Math.round(92 + 95 * t),
+    ];
+  }
+  return [
+    Math.round(217 - 32 * t),
+    Math.round(148 - 92 * t),
+    Math.round(56 - 35 * t),
+    Math.round(84 + 98 * t),
   ];
 }
 
@@ -273,15 +435,20 @@ function projectToApproxScreen(
 
 export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement {
   const {
-    activeScale,
+    activeBand,
     theme,
     webGlOk,
     DeckGLComponent,
     layersModule,
     coreModule,
+    lMinus05Data,
     l1Data,
+    lMinus15Data,
     l2Data,
+    lMinus25Data,
     l3Data,
+    dynamicSnapshot,
+    overlays,
     status,
     error,
     verifiedTileIds,
@@ -289,9 +456,10 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     selectedRid,
     vertexOpen,
     vertexHighlight,
-    resetNonce,
-    entryZoom,
-    onSubEarthZoomChange,
+    cameraCommandNonce,
+    cameraCommandTarget,
+    onPersistentMapViewMount,
+    onCameraTelemetryChange,
     onSelectObject,
     onWebGlError,
   } = props;
@@ -300,29 +468,80 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 1440, h: 858 });
   const [activePoseRid, setActivePoseRid] = useState<string | null>(null);
+  const manualPitchOverrideRef = useRef<boolean>(false);
+  const mountedReportedRef = useRef<boolean>(false);
 
   const [viewState, setViewState] = useState<SubEarthViewState>(() => {
-    const meta = SUB_EARTH_SCALE_FRAMES[activeScale];
+    const spec = SEAMLESS_BAND_SPEC_MAP[activeBand];
     return {
-      longitude: meta.defaultCenter.lon,
-      latitude: meta.defaultCenter.lat,
-      zoom: typeof entryZoom === 'number' && Number.isFinite(entryZoom) ? entryZoom : meta.defaultZoom,
-      pitch: meta.defaultPitch,
-      bearing: meta.defaultBearing,
+      longitude: spec.defaultCenter[0],
+      latitude: spec.defaultCenter[1],
+      zoom: spec.nominalZoom,
+      pitch: spec.targetPitchDeg,
+      bearing: spec.targetBearingDeg,
     };
   });
 
+  // Notify parent ONCE on real mount of the single persistent MapView.
   useEffect(() => {
-    const meta = SUB_EARTH_SCALE_FRAMES[activeScale];
-    setActivePoseRid(null);
-    setViewState({
-      longitude: meta.defaultCenter.lon,
-      latitude: meta.defaultCenter.lat,
-      zoom: typeof entryZoom === 'number' && Number.isFinite(entryZoom) ? entryZoom : meta.defaultZoom,
-      pitch: meta.defaultPitch,
-      bearing: meta.defaultBearing,
+    if (!mountedReportedRef.current) {
+      mountedReportedRef.current = true;
+      onPersistentMapViewMount?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Live continuous blend state derived from the current camera zoom (zero scene teardown!).
+  const liveBlend = useMemo(() => {
+    const spanKm = viewSpanKmFromMapZoom(viewState.zoom);
+    return computeSeamlessScaleBlend(spanKm);
+  }, [viewState.zoom]);
+
+  useEffect(() => {
+    onCameraTelemetryChange?.({
+      zoom: viewState.zoom,
+      pitch: viewState.pitch,
+      bearing: viewState.bearing,
+      longitude: viewState.longitude,
+      latitude: viewState.latitude,
+      buildingElevationScale: liveBlend.buildingElevationScale,
+      primaryBand: liveBlend.primaryBand,
+      log10Km: liveBlend.log10Km,
     });
-  }, [activeScale, resetNonce, entryZoom]);
+  }, [viewState, liveBlend, onCameraTelemetryChange]);
+
+  // Explicit smooth fly-to command (triggered ONLY by scale button / reset / initial handoff).
+  useEffect(() => {
+    if (cameraCommandNonce === 0) return;
+    const spec = SEAMLESS_BAND_SPEC_MAP[activeBand];
+    const target = cameraCommandTarget ?? {
+      longitude: spec.defaultCenter[0],
+      latitude: spec.defaultCenter[1],
+      zoom: spec.nominalZoom,
+      pitch: spec.targetPitchDeg,
+      bearing: spec.targetBearingDeg,
+      animate: true,
+    };
+    manualPitchOverrideRef.current = false;
+    setActivePoseRid(null);
+    const LinearInterpolator = coreModule?.LinearInterpolator as
+      | (new (opts?: string[] | Record<string, unknown>) => unknown)
+      | undefined;
+    setViewState({
+      longitude: target.longitude,
+      latitude: target.latitude,
+      zoom: target.zoom,
+      pitch: target.pitch,
+      bearing: target.bearing,
+      ...(target.animate && LinearInterpolator
+        ? {
+            transitionDuration: 460,
+            transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom', 'pitch', 'bearing']),
+          }
+        : {}),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraCommandNonce]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -339,22 +558,22 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
 
   const flyToPose = (scene: L3StreetViewScene) => {
     setActivePoseRid(scene.rid);
+    manualPitchOverrideRef.current = true;
     const LinearInterpolator = coreModule?.LinearInterpolator as
       | (new (opts?: string[] | Record<string, unknown>) => unknown)
       | undefined;
-    // Offset camera target slightly forward along heading so the viewpoint frames the landmark corridor cleanly.
     const headingRad = ((90 - scene.headingDeg) * Math.PI) / 180;
     const offsetLon = scene.lon + Math.cos(headingRad) * 0.00075;
     const offsetLat = scene.lat + Math.sin(headingRad) * 0.00055;
     setViewState({
       longitude: offsetLon,
       latitude: offsetLat,
-      zoom: 17.55,
+      zoom: 17.45,
       pitch: 66,
-      bearing: scene.headingDeg - 180 >= -180 ? scene.headingDeg : scene.headingDeg,
+      bearing: scene.headingDeg,
       ...(LinearInterpolator
         ? {
-            transitionDuration: 520,
+            transitionDuration: 480,
             transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom', 'pitch', 'bearing']),
           }
         : {}),
@@ -369,200 +588,196 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     );
   }, [l3Data]);
 
-  const highlightedRoads = useMemo(
-    () => new Set(vertexHighlight?.impactedRoadRids ?? []),
-    [vertexHighlight],
+  const highlightedRoads = useMemo(() => new Set(vertexHighlight?.impactedRoadRids ?? []), [vertexHighlight]);
+  const highlightedBuildings = useMemo(() => new Set(vertexHighlight?.impactedBuildingRids ?? []), [vertexHighlight]);
+  const highlightedSites = useMemo(() => new Set(vertexHighlight?.impactedSiteRids ?? []), [vertexHighlight]);
+  const highlightedUndergrounds = useMemo(() => new Set(vertexHighlight?.impactedUndergroundRids ?? []), [vertexHighlight]);
+  const highlightedVehicles = useMemo(() => new Set(vertexHighlight?.impactedVehicleRids ?? []), [vertexHighlight]);
+  const highlightedEvents = useMemo(() => new Set(vertexHighlight?.impactedEventRids ?? []), [vertexHighlight]);
+  const highlightedTraffic = useMemo(() => new Set(vertexHighlight?.impactedTrafficLinkRids ?? []), [vertexHighlight]);
+
+  const rainScenarioActive =
+    (vertexOpen && vertexHighlight?.scenarioId === 'compound-rain-event-roadwork')
+    || Boolean(dynamicSnapshot?.weather.rainShiftToUndergroundRecommended);
+
+  const flowMeshes = useMemo<readonly HumanFlowMeshCell[]>(
+    () => dynamicSnapshot?.humanFlowMeshes ?? lMinus15Data?.humanFlowMeshes ?? [],
+    [dynamicSnapshot, lMinus15Data],
   );
-  const highlightedBuildings = useMemo(
-    () => new Set(vertexHighlight?.impactedBuildingRids ?? []),
-    [vertexHighlight],
+  const undergroundPassages = useMemo<readonly UndergroundPassageRecord[]>(
+    () => dynamicSnapshot?.undergroundPassages ?? lMinus25Data?.undergroundPassages ?? [],
+    [dynamicSnapshot, lMinus25Data],
   );
-  const highlightedSites = useMemo(
-    () => new Set(vertexHighlight?.impactedSiteRids ?? []),
-    [vertexHighlight],
+  const trafficLinks = useMemo<readonly RoadLinkTelemetry[]>(
+    () => dynamicSnapshot?.trafficLinks ?? [],
+    [dynamicSnapshot],
+  );
+  const urbanEvents = useMemo<readonly UrbanEventRecord[]>(
+    () => dynamicSnapshot?.events ?? [],
+    [dynamicSnapshot],
+  );
+  const vehicles = useMemo<readonly DynamicVehicleRecord[]>(
+    () => dynamicSnapshot?.vehicles ?? [],
+    [dynamicSnapshot],
   );
 
-  // Reference corridor polylines shown on L-2 Vertex highlight even though L-1 tile is not fetched on L-2.
-  const l2VertexCorridorPaths = useMemo(() => {
-    if (activeScale !== 'tokyo-district' || !vertexHighlight) return [] as Array<{ rid: string; label: string; path: [number, number, number][] }>;
-    const refs: Array<{ rid: string; label: string; path: [number, number, number][] }> = [
-      {
-        rid: 'ri.ontology.yataverse.sub-earth.road-sotobori-dori',
-        label: '外堀通り（第77条規制対象）',
-        path: [
-          [139.7659, 35.6742, 4],
-          [139.7675, 35.6778, 4],
-          [139.7689, 35.6808, 4],
-          [139.7702, 35.6838, 4],
-          [139.7717, 35.6876, 4],
-        ],
-      },
-      {
-        rid: 'ri.ontology.yataverse.sub-earth.road-yaesu-dori',
-        label: '八重洲通り',
-        path: [
-          [139.7681, 35.6806, 4],
-          [139.7702, 35.6800, 4],
-          [139.7728, 35.6793, 4],
-          [139.7756, 35.6786, 4],
-        ],
-      },
-      {
-        rid: 'ri.ontology.yataverse.sub-earth.road-gyoko-dori',
-        label: '行幸通り',
-        path: [
-          [139.7595, 35.68195, 4],
-          [139.7618, 35.68165, 4],
-          [139.7639, 35.68135, 4],
-          [139.76494, 35.68124, 4],
-        ],
-      },
-      {
-        rid: 'ri.ontology.yataverse.sub-earth.road-eitai-dori',
-        label: '永代通り',
-        path: [
-          [139.7568, 35.6861, 4],
-          [139.7625, 35.6849, 4],
-          [139.7664, 35.6842, 4],
-          [139.7708, 35.6832, 4],
-          [139.7755, 35.6821, 4],
-        ],
-      },
-      {
-        rid: 'ri.ontology.yataverse.sub-earth.road-marunouchi-naka-dori',
-        label: '丸の内仲通り',
-        path: [
-          [139.7606, 35.6752, 4],
-          [139.7617, 35.6781, 4],
-          [139.7628, 35.6811, 4],
-          [139.7638, 35.6841, 4],
-          [139.7646, 35.6865, 4],
-        ],
-      },
-    ];
-    return refs.filter((r) => highlightedRoads.has(r.rid));
-  }, [activeScale, vertexHighlight, highlightedRoads]);
+  // Smooth fade weights derived continuously from viewState.zoom (with persistent parent backdrop >= 0.22).
+  const wJapan = activeBand === 'L-0.5' ? 1 : Math.max(liveBlend.bandWeights['L-0.5'], 0.24);
+  const wL1 = activeBand === 'L-1' ? 1 : Math.max(liveBlend.bandWeights['L-1'], activeBand === 'L-0.5' ? 0 : 0.24);
+  const wL15 = activeBand === 'L-1.5' ? 1 : Math.max(liveBlend.bandWeights['L-1.5'], activeBand === 'L-0.5' ? 0 : 0.18);
+  const wBuildings = liveBlend.buildingElevationScale > 0.02
+    ? Math.max(0.55, Math.min(1, liveBlend.buildingElevationScale * 1.15))
+    : 0;
+  const wUnderground = activeBand === 'L-2.5' || activeBand === 'L-3'
+    ? 1
+    : Math.max(liveBlend.bandWeights['L-2.5'], activeBand === 'L-2' ? 0.65 : 0);
+  const wStreet = activeBand === 'L-3' ? 1 : liveBlend.bandWeights['L-3'];
+  const isShowDynamic = activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' || activeBand === 'L-3' || liveBlend.log10Km <= 0.72;
 
-  // Collision-guarded labels respecting left Vertex panel and right Object View drawer.
+  // Collision-guarded floating pill labels respecting all UI overlays at 1440×900.
   const labels = useMemo(() => {
-    const rawCandidates: Array<{ id: string; text: string; lon: number; lat: number; alt: number; priority: number; kind: 'zone' | 'road' | 'rail' | 'landmark' | 'hypothesis' | 'site' | 'scene' }> = [];
+    const raw: Array<{ id: string; text: string; lon: number; lat: number; alt: number; priority: number; kind: string }> = [];
 
-    if (activeScale === 'tokyo-city' && l1Data) {
-      for (const z of l1Data.zoningDistricts) {
-        rawCandidates.push({
-          id: z.rid,
-          text: z.nameJa,
-          lon: z.center[0],
-          lat: z.center[1],
-          alt: 10,
-          priority: 2,
-          kind: 'zone',
+    if (activeBand === 'L-0.5' && lMinus05Data) {
+      for (const a of lMinus05Data.regionalAnchors) {
+        raw.push({
+          id: a.rid,
+          text: a.isHub ? `${a.nameJa}（Tokyo Hub）` : a.nameJa,
+          lon: a.lon,
+          lat: a.lat,
+          alt: 0,
+          priority: a.isHub ? 10 : 6,
+          kind: a.isHub ? 'hub' : 'zone',
         });
       }
+    } else if (activeBand === 'L-1' && l1Data) {
       for (const r of l1Data.roadArteries) {
         const mid = r.coords[Math.floor(r.coords.length / 2)]!;
-        rawCandidates.push({
-          id: r.rid,
-          text: r.nameJa,
-          lon: mid[0],
-          lat: mid[1],
-          alt: 18,
-          priority: 3,
-          kind: 'road',
-        });
+        raw.push({ id: r.rid, text: r.nameJa, lon: mid[0], lat: mid[1], alt: 16, priority: 4, kind: 'road' });
       }
       const railMain = l1Data.railCorridors[0];
       if (railMain) {
         const mid = railMain.coords[Math.floor(railMain.coords.length / 2)]!;
-        rawCandidates.push({
-          id: railMain.rid,
-          text: 'JR 山手・新幹線軸',
-          lon: mid[0] + 0.0005,
-          lat: mid[1] + 0.0004,
-          alt: 28,
-          priority: 1,
-          kind: 'rail',
-        });
+        raw.push({ id: railMain.rid, text: 'JR 山手・新幹線軸', lon: mid[0] + 0.0005, lat: mid[1] + 0.0004, alt: 28, priority: 7, kind: 'rail' });
       }
-    } else if (activeScale === 'tokyo-district' && l2Data) {
+    } else if (activeBand === 'L-1.5') {
+      if (overlays.humanFlow) {
+        for (const m of flowMeshes) {
+          raw.push({
+            id: m.rid,
+            text: `${m.districtJa} ${(m.aggregateCount / 1000).toFixed(1)}k (k≥15)`,
+            lon: m.lon,
+            lat: m.lat,
+            alt: 58,
+            priority: m.rid.endsWith('marunouchi') || m.rid.endsWith('yaesu') ? 8 : 5,
+            kind: 'flow',
+          });
+        }
+      }
+      if (overlays.events) {
+        for (const ev of urbanEvents) {
+          if (ev.expectedAttendance >= 3000) {
+            raw.push({
+              id: ev.rid,
+              text: `★ ${ev.venueJa}`,
+              lon: ev.lon,
+              lat: ev.lat,
+              alt: 95,
+              priority: 9,
+              kind: 'event',
+            });
+          }
+        }
+      }
+    } else if ((activeBand === 'L-2' || activeBand === 'L-2.5') && l2Data) {
+      if (overlays.underground && activeBand === 'L-2.5') {
+        for (const ug of undergroundPassages) {
+          const mid = ug.coords[Math.floor(ug.coords.length / 2)]!;
+          raw.push({
+            id: ug.rid,
+            text: `⬡ ${ug.labelJa.replace(/（.*）/, '')}`,
+            lon: mid[0],
+            lat: mid[1],
+            alt: 24,
+            priority: ug.rid.endsWith('ug-yaechika') ? 9 : 6,
+            kind: 'underground',
+          });
+        }
+      }
       for (const b of l2Data.buildings) {
         const slug = ridSlug(b.rid);
         if (!PRIORITY_L2_BUILDING_SLUGS.has(slug) && b.rid !== selectedRid) continue;
-        rawCandidates.push({
+        raw.push({
           id: b.rid,
           text: SHORT_BUILDING_LABELS[slug] ?? `${b.nameJa} ${Math.round(b.heightMeters)}m`,
           lon: b.lon,
           lat: b.lat,
-          alt: b.heightMeters + 16,
+          alt: b.heightMeters * Math.max(0.25, liveBlend.buildingElevationScale) + 18,
           priority: b.rid === selectedRid ? 10 : highlightedBuildings.has(b.rid) ? 8 : b.usageClass === 'station-heritage' ? 7 : 4,
           kind: 'landmark',
         });
       }
-    } else if (activeScale === 'tokyo-street' && l3Data) {
-      for (const o of l3Data.objects) {
-        if (o.epistemicStatus === 'hypothesis') {
-          rawCandidates.push({
-            id: o.rid,
-            text: `◎ HYPOTHESIS · ${o.labelJa.replace(/八重洲再開発|外堀通り|丸の内北口/g, '').trim()}`,
-            lon: o.lon,
-            lat: o.lat,
-            alt: 46,
-            priority: 8,
-            kind: 'hypothesis',
+    } else if (activeBand === 'L-3') {
+      if (overlays.vehicles) {
+        for (const v of vehicles) {
+          raw.push({
+            id: v.rid,
+            text: v.epistemicStatus === 'hypothesis'
+              ? `◎ HYPOTHESIS · ${v.labelJa.replace(/ \[hypothesis\]/, '')}`
+              : `${v.labelJa.replace(/（.*）/, '')}`,
+            lon: v.lon,
+            lat: v.lat,
+            alt: v.epistemicStatus === 'hypothesis' ? 32 : 20,
+            priority: v.epistemicStatus === 'hypothesis' ? 10 : v.rid.endsWith('toei-bus-to05') ? 9 : 7,
+            kind: v.epistemicStatus === 'hypothesis' ? 'hypothesis' : 'vehicle',
           });
-        } else if (o.kotobaType === ':kensetsu/ConstructionSite') {
-          rawCandidates.push({
-            id: o.rid,
-            text: o.labelJa,
-            lon: o.lon,
-            lat: o.lat,
-            alt: 18,
-            priority: 7,
-            kind: 'site',
-          });
-        } else if (o.kotobaType === ':keshiki/StreetViewScene') {
-          const slug = ridSlug(o.rid);
-          rawCandidates.push({
-            id: o.rid,
-            text: `◎ ${SHORT_POSE_LABELS[slug] ?? o.labelJa}`,
-            lon: o.lon,
-            lat: o.lat,
-            alt: 10,
-            priority: 5,
-            kind: 'scene',
-          });
+        }
+      }
+      if (l3Data) {
+        for (const o of l3Data.objects) {
+          if (o.epistemicStatus === 'hypothesis') {
+            raw.push({
+              id: o.rid,
+              text: `◎ HYPOTHESIS · ${o.labelJa.replace(/八重洲再開発|外堀通り|丸の内北口/g, '').trim()}`,
+              lon: o.lon,
+              lat: o.lat,
+              alt: 46,
+              priority: 8,
+              kind: 'hypothesis',
+            });
+          } else if (o.kotobaType === ':kensetsu/ConstructionSite') {
+            raw.push({ id: o.rid, text: o.labelJa, lon: o.lon, lat: o.lat, alt: 16, priority: 6, kind: 'site' });
+          }
         }
       }
     }
 
-    rawCandidates.sort((a, b) => b.priority - a.priority);
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-    // Reserve screen areas for chrome, Vertex panel, and Object View drawer.
-    const avoidLeft = vertexOpen ? 440 : 0;
-    const avoidRight = selectedRid ? size.w - 404 : size.w - 16;
-    const legendBottomY = activeScale === 'tokyo-street' ? 162 : 124;
+    raw.sort((a, b) => b.priority - a.priority);
+    const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    const avoidLeftX = vertexOpen ? 434 : 340;
+    const avoidTopLeftY = vertexOpen ? size.h - 110 : (activeBand === 'L-3' ? 198 : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' ? 174 : 132);
+    const avoidRightX = selectedRid ? size.w - 416 : size.w - 18;
     const result: Array<{ id: string; text: string; position: [number, number, number]; kind: string }> = [];
 
-    for (const c of rawCandidates) {
+    for (const c of raw) {
       const pt = projectToApproxScreen(c.lon, c.lat, c.alt, viewState, size.w, size.h);
       if (!pt) continue;
       const [sx, sy] = pt;
-      const estW = Math.max(70, c.text.length * 9.5 + 16);
+      const estW = Math.max(76, c.text.length * 9.2 + 16);
       const estH = 22;
       const box = { x1: sx - estW / 2, y1: sy - estH / 2, x2: sx + estW / 2, y2: sy + estH / 2 };
-      if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 64 || box.y2 > size.h - 104) continue;
-      if (!vertexOpen && box.x1 < 350 && box.y1 < legendBottomY) continue;
-      if (avoidLeft > 0 && box.x1 < avoidLeft && box.y1 < size.h - 104) continue;
-      if (selectedRid && box.x2 > avoidRight) continue;
-      const collides = placedBoxes.some(
+      if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 98 || box.y2 > size.h - 108) continue;
+      if (box.x1 < avoidLeftX && box.y1 < avoidTopLeftY) continue;
+      if (selectedRid && box.x2 > avoidRightX) continue;
+      const collides = placed.some(
         (b) => !(box.x2 + 6 < b.x1 || box.x1 - 6 > b.x2 || box.y2 + 4 < b.y1 || box.y1 - 4 > b.y2),
       );
       if (collides) continue;
-      placedBoxes.push(box);
+      placed.push(box);
       result.push({ id: c.id, text: c.text, position: [c.lon, c.lat, c.alt], kind: c.kind });
     }
     return result;
-  }, [activeScale, l1Data, l2Data, l3Data, selectedRid, highlightedBuildings, viewState, size, vertexOpen]);
+  }, [activeBand, lMinus05Data, l1Data, l2Data, l3Data, flowMeshes, undergroundPassages, urbanEvents, vehicles, overlays, selectedRid, highlightedBuildings, viewState, size, vertexOpen, liveBlend.buildingElevationScale]);
 
   const deckLayers = useMemo(() => {
     if (!DeckGLComponent || !layersModule) return [];
@@ -575,39 +790,146 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     const TextLayer = L.TextLayer;
     const built: unknown[] = [];
 
-    // 1. Clean Sumi & Washi architectural drafting plate ground (0 external map tiles)
+    // 1. Continuous Geographic Sea + Archipelago + Kanto Drafting Ground Plate (0 external tiles!)
     if (SolidPolygonLayer) {
       built.push(new SolidPolygonLayer({
-        id: 'sub-earth-ground-plate',
-        data: [{ polygon: DRAFTING_PLATE_POLY }],
+        id: 'seamless-sea-plate',
+        data: [{ polygon: JAPAN_SEA_PLATE_POLY }],
         getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: isNight ? [14, 19, 30, 255] : [242, 238, 229, 255],
+        getFillColor: isNight ? [9, 14, 24, 255] : [221, 229, 232, 255],
         pickable: false,
       }));
+
       built.push(new SolidPolygonLayer({
-        id: 'sub-earth-imperial-moat',
-        data: [{ polygon: IMPERIAL_MOAT_POLY }],
+        id: 'seamless-japan-land',
+        data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
         getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: isNight ? [22, 35, 52, 210] : [214, 224, 226, 200],
+        getFillColor: isNight ? [20, 26, 38, 255] : [244, 240, 231, 255],
         pickable: false,
       }));
+
+      if (activeBand !== 'L-0.5') {
+        built.push(new SolidPolygonLayer({
+          id: 'sub-earth-ground-plate',
+          data: [{ polygon: DRAFTING_PLATE_POLY }],
+          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+          getFillColor: isNight ? [15, 20, 31, 255] : [243, 239, 230, 255],
+          pickable: false,
+        }));
+        built.push(new SolidPolygonLayer({
+          id: 'sub-earth-tokyo-bay',
+          data: [TOKYO_BAY_WATER_POLYGON],
+          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+          getFillColor: isNight ? [17, 30, 48, 240] : [206, 221, 226, 235],
+          pickable: false,
+        }));
+        built.push(new SolidPolygonLayer({
+          id: 'sub-earth-imperial-moat',
+          data: [{ polygon: IMPERIAL_MOAT_POLY }],
+          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+          getFillColor: isNight ? [22, 35, 52, 220] : [206, 221, 224, 215],
+          pickable: false,
+        }));
+      }
     }
 
-    // 2. Subtle 200m drafting grid
     if (PathLayer) {
       built.push(new PathLayer({
-        id: 'sub-earth-drafting-grid',
-        data: ARCHITECTURAL_GRID_PATHS,
+        id: 'seamless-regional-grid',
+        data: REGIONAL_GRID_PATHS,
         getPath: (d: { path: [number, number][] }) => d.path,
-        getColor: isNight ? [42, 52, 72, 95] : [217, 212, 199, 130],
+        getColor: isNight ? [56, 70, 96, a255(activeBand === 'L-0.5' ? 0.35 : 0.14)] : [168, 178, 182, a255(activeBand === 'L-0.5' ? 0.42 : 0.16)],
         getWidth: 1,
         widthUnits: 'pixels',
         pickable: false,
       }));
+      if (activeBand === 'L-0.5' || liveBlend.log10Km > 1.8) {
+        built.push(new PathLayer({
+          id: 'seamless-japan-coastline-stroke',
+          data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+          getPath: (d: { polygon: [number, number][] }) => d.polygon,
+          getColor: isNight ? [100, 116, 139, 215] : [115, 108, 96, 210],
+          getWidth: 1.4,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (activeBand !== 'L-0.5') {
+        built.push(new PathLayer({
+          id: 'sub-earth-waterways',
+          data: SUMIDA_NIHONBASHI_WATERWAYS,
+          getPath: (d: { path: [number, number][] }) => d.path,
+          getColor: isNight ? [30, 58, 92, 200] : [166, 198, 210, 215],
+          getWidth: (d: { id: string }) => (d.id === 'sumida-river' ? 7 : 3),
+          widthUnits: 'pixels',
+          capRounded: true,
+          pickable: false,
+        }));
+        built.push(new PathLayer({
+          id: 'sub-earth-drafting-grid',
+          data: ARCHITECTURAL_GRID_PATHS,
+          getPath: (d: { path: [number, number][] }) => d.path,
+          getColor: isNight ? [42, 52, 72, 95] : [215, 209, 196, 128],
+          getWidth: 1,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
     }
 
-    // 3. L-1 City Corridors (zoning districts, roads, rails)
-    if (activeScale === 'tokyo-city' && l1Data) {
+    // 2. L-0.5 Japan Archipelago Trunk Lines & Regional Hubs (persists softly beneath Tokyo!)
+    if (lMinus05Data && PathLayer) {
+      built.push(new PathLayer({
+        id: 'bridge-l-05-expressways',
+        data: lMinus05Data.expressways,
+        getPath: (d: BridgeGeoLine) => d.coords.map(([lon, lat]) => [lon, lat, 2]),
+        getColor: isNight ? [148, 163, 184, a255(0.75 * wJapan)] : [120, 113, 108, a255(0.72 * wJapan)],
+        getWidth: activeBand === 'L-0.5' ? 2.4 : 1.3,
+        widthUnits: 'pixels',
+        pickable: activeBand === 'L-0.5',
+        onClick: (info: { object?: BridgeGeoLine }) => {
+          if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: 'Expressway' });
+        },
+      }));
+      built.push(new PathLayer({
+        id: 'bridge-l-05-shinkansen',
+        data: lMinus05Data.shinkansenTrunks,
+        getPath: (d: BridgeGeoLine) => d.coords.map(([lon, lat]) => [lon, lat, 4]),
+        getColor: (d: BridgeGeoLine) => {
+          if (d.rid.includes('tokaido')) return [29, 78, 216, a255(0.9 * wJapan)];
+          if (d.rid.includes('tohoku')) return [21, 128, 61, a255(0.88 * wJapan)];
+          return [185, 56, 21, a255(0.82 * wJapan)];
+        },
+        getWidth: activeBand === 'L-0.5' ? 3.5 : 1.8,
+        widthUnits: 'pixels',
+        capRounded: true,
+        pickable: activeBand === 'L-0.5',
+        onClick: (info: { object?: BridgeGeoLine }) => {
+          if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: 'ShinkansenTrunk' });
+        },
+      }));
+    }
+    if (activeBand === 'L-0.5' && lMinus05Data && ScatterplotLayer) {
+      built.push(new ScatterplotLayer({
+        id: 'bridge-l-05-anchors',
+        data: lMinus05Data.regionalAnchors,
+        getPosition: (d: BridgeJapanAnchor) => [d.lon, d.lat, 8],
+        radiusUnits: 'pixels',
+        getRadius: (d: BridgeJapanAnchor) => (d.isHub ? 10 : 6),
+        getFillColor: (d: BridgeJapanAnchor) => (d.isHub ? [185, 56, 21, 250] : [29, 78, 216, 235]),
+        stroked: true,
+        getLineColor: isNight ? [15, 23, 42, 255] : [247, 245, 240, 255],
+        lineWidthUnits: 'pixels',
+        getLineWidth: 2,
+        pickable: true,
+        onClick: (info: { object?: BridgeJapanAnchor }) => {
+          if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: 'RegionalHub' });
+        },
+      }));
+    }
+
+    // 3. Persistent L-1 Tokyo City Corridors (zoning + roads + rails; softly kept beneath L-2..L-3)
+    if (l1Data && activeBand !== 'L-0.5') {
       if (PolygonLayer) {
         built.push(new PolygonLayer({
           id: 'sub-earth-l1-zoning',
@@ -616,101 +938,167 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           filled: true,
           stroked: true,
           getFillColor: (d: L1ZoningDistrict) => {
-            if (d.rid.endsWith('zone-yaesu-1-2')) return isNight ? [90, 48, 38, 120] : [235, 216, 206, 150];
-            if (d.ward === '千代田区' && d.nameJa.includes('大手町')) return isNight ? [36, 52, 76, 125] : [223, 228, 226, 155];
-            return isNight ? [44, 52, 66, 120] : [232, 226, 212, 165];
+            const alpha = a255((activeBand === 'L-1' ? 0.56 : 0.14) * wL1);
+            if (d.rid.endsWith('zone-yaesu-1-2')) return isNight ? [90, 48, 38, alpha] : [235, 216, 206, alpha];
+            if (d.ward === '千代田区' && d.nameJa.includes('大手町')) return isNight ? [36, 52, 76, alpha] : [223, 228, 226, alpha];
+            return isNight ? [44, 52, 66, alpha] : [232, 226, 212, alpha];
           },
-          getLineColor: isNight ? [100, 116, 139, 180] : [168, 160, 145, 200],
-          getLineWidth: 1.1,
+          getLineColor: isNight ? [100, 116, 139, a255(0.55 * wL1)] : [148, 140, 128, a255(0.58 * wL1)],
+          getLineWidth: 1,
           lineWidthUnits: 'pixels',
-          pickable: true,
-          autoHighlight: true,
+          pickable: activeBand === 'L-1',
           onClick: (info: { object?: L1ZoningDistrict }) => {
             if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: 'ZoningDistrict' });
           },
         }));
       }
-
       if (PathLayer) {
         built.push(new PathLayer({
           id: 'sub-earth-l1-roads',
           data: l1Data.roadArteries,
-          getPath: (d: L1RoadArtery) => d.coords.map(([lon, lat]) => [lon, lat, 2]),
-          getWidth: (d: L1RoadArtery) => Math.max(4, Math.round(d.widthMeters / 6)),
+          getPath: (d: L1RoadArtery) => d.coords.map(([lon, lat]) => [lon, lat, 1.5]),
+          getWidth: (d: L1RoadArtery) => Math.max(3, Math.round(d.widthMeters / 7)),
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
           getColor: (d: L1RoadArtery) => {
             if (highlightedRoads.has(d.rid) || d.rid === selectedRid) return [185, 56, 21, 245];
-            if (d.roadClass === 'pedestrian-priority-street') return isNight ? [217, 155, 86, 215] : [166, 118, 72, 225];
-            if (d.roadClass === 'metropolitan-avenue') return isNight ? [203, 213, 225, 225] : [92, 86, 76, 230];
-            return isNight ? [148, 163, 184, 210] : [118, 112, 102, 220];
+            return isNight ? [148, 163, 184, a255(0.8 * wL1)] : [118, 112, 102, a255(0.75 * wL1)];
           },
-          pickable: true,
+          pickable: activeBand === 'L-1',
           onClick: (info: { object?: L1RoadArtery }) => {
             if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: ':geo/RoadSegment' });
           },
-          updateTriggers: { getColor: [isNight, selectedRid, vertexHighlight?.scenarioId] },
+          updateTriggers: { getColor: [isNight, selectedRid, vertexHighlight?.scenarioId, wL1] },
         }));
-
         built.push(new PathLayer({
           id: 'sub-earth-l1-rails',
           data: l1Data.railCorridors,
-          getPath: (d: L1RailCorridor) => d.coords.map(([lon, lat]) => [lon, lat, 8]),
-          getWidth: 3.5,
+          getPath: (d: L1RailCorridor) => d.coords.map(([lon, lat]) => [lon, lat, 4]),
+          getWidth: activeBand === 'L-1' ? 3.5 : 2.1,
           widthUnits: 'pixels',
           getColor: (d: L1RailCorridor) => {
-            if (d.rid.includes('shinkansen')) return isNight ? [96, 165, 250, 245] : [29, 78, 216, 235];
-            if (d.rid.includes('yamanote')) return isNight ? [74, 222, 128, 235] : [21, 128, 61, 225];
-            if (d.rid.includes('chuo')) return isNight ? [251, 146, 60, 235] : [194, 65, 12, 225];
-            return isNight ? [248, 113, 113, 235] : [185, 56, 21, 220];
+            const alpha = a255((activeBand === 'L-1' ? 0.92 : 0.34) * wL1);
+            if (d.rid.includes('shinkansen')) return [29, 78, 216, alpha];
+            if (d.rid.includes('yamanote')) return [21, 128, 61, alpha];
+            if (d.rid.includes('chuo')) return [194, 65, 12, alpha];
+            return [185, 56, 21, alpha];
           },
-          pickable: true,
+          pickable: activeBand === 'L-1',
           onClick: (info: { object?: L1RailCorridor }) => {
             if (info.object) onSelectObject(info.object.rid, { label: info.object.nameJa, kind: 'RailCorridor' });
           },
         }));
       }
+    }
 
-      if (ScatterplotLayer) {
-        built.push(new ScatterplotLayer({
-          id: 'sub-earth-l1-station-pin',
-          data: [{ lon: 139.7662, lat: 35.6812, label: '東京駅' }],
-          getPosition: (d: { lon: number; lat: number }) => [d.lon, d.lat, 12],
-          radiusUnits: 'pixels',
-          getRadius: 8,
-          getFillColor: [185, 56, 21, 250],
+    // 4. Optional rain/wind atmospheric wash overlay when Weather toggle is ON
+    if (isShowDynamic && overlays.weather && rainScenarioActive && PolygonLayer) {
+      built.push(new PolygonLayer({
+        id: 'dynamic-weather-rain-tint',
+        data: [{ polygon: [[139.735, 35.655], [139.798, 35.655], [139.798, 35.708], [139.735, 35.708], [139.735, 35.655]] }],
+        getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+        filled: true,
+        stroked: true,
+        getFillColor: isNight ? [14, 116, 144, 42] : [14, 116, 144, 24],
+        getLineColor: [14, 116, 144, 110],
+        getLineWidth: 1.2,
+        lineWidthUnits: 'pixels',
+        pickable: false,
+      }));
+    }
+
+    // 5. L-1.5..L-2.5 Human Flow k>=15 Anonymized 250m Mesh (Polygon + rising columns)
+    if (isShowDynamic && overlays.humanFlow && flowMeshes.length > 0 && activeBand !== 'L-0.5') {
+      const flowAlpha = activeBand === 'L-1.5' ? 1 : activeBand === 'L-2' ? 0.55 : 0.28;
+      if (PolygonLayer) {
+        built.push(new PolygonLayer({
+          id: 'dynamic-human-flow-mesh',
+          data: flowMeshes,
+          getPolygon: (d: HumanFlowMeshCell) => d.polygon,
+          filled: true,
           stroked: true,
-          getLineColor: isNight ? [15, 23, 42, 255] : [247, 245, 240, 255],
+          getFillColor: (d: HumanFlowMeshCell) => {
+            const c = flowMeshColor(d.densityPerSqM, rainScenarioActive);
+            return [c[0], c[1], c[2], Math.round(c[3] * flowAlpha)];
+          },
+          getLineColor: rainScenarioActive
+            ? [14, 116, 144, a255(0.8 * flowAlpha)]
+            : [185, 56, 21, a255(0.65 * flowAlpha)],
+          getLineWidth: 1.2,
           lineWidthUnits: 'pixels',
-          getLineWidth: 2,
           pickable: true,
-          onClick: () => onSelectObject('ri.ontology.yataverse.sub-earth.bldg-tokyo-station-marunouchi', { label: '東京駅丸の内駅舎', kind: ':geo/Building' }),
+          onClick: (info: { object?: HumanFlowMeshCell }) => {
+            if (info.object) {
+              onSelectObject(info.object.rid, {
+                label: `${info.object.districtJa} 250m 人流メッシュ (k≥${info.object.kAnonymityMin})`,
+                kind: ':flow/PedestrianMeshDensity',
+              });
+            }
+          },
+          updateTriggers: { getFillColor: [rainScenarioActive, flowAlpha] },
+        }));
+      }
+      if (ColumnLayer && activeBand === 'L-1.5') {
+        built.push(new ColumnLayer({
+          id: 'dynamic-human-flow-columns',
+          data: flowMeshes,
+          diskResolution: 6,
+          radius: 42,
+          extruded: true,
+          getPosition: (d: HumanFlowMeshCell) => [d.lon, d.lat],
+          getElevation: (d: HumanFlowMeshCell) => Math.max(25, Math.round(d.densityPerSqM * 580)),
+          getFillColor: (d: HumanFlowMeshCell) => {
+            const c = flowMeshColor(d.densityPerSqM, rainScenarioActive);
+            return [c[0], c[1], c[2], Math.round(c[3] * 0.72)];
+          },
+          pickable: true,
+          onClick: (info: { object?: HumanFlowMeshCell }) => {
+            if (info.object) {
+              onSelectObject(info.object.rid, {
+                label: `${info.object.districtJa} 250m 人流メッシュ (k≥${info.object.kAnonymityMin})`,
+                kind: ':flow/PedestrianMeshDensity',
+              });
+            }
+          },
         }));
       }
     }
 
-    // 4. Subtle street-grid footprint & Vertex corridor highlight paths on L-2/L-3
-    if (l2VertexCorridorPaths.length > 0 && PathLayer) {
+    // 6. Traffic Volume Color-Coded Road Links
+    if (isShowDynamic && overlays.traffic && trafficLinks.length > 0 && PathLayer && activeBand !== 'L-0.5') {
+      const roadAlpha = activeBand === 'L-1.5' ? 0.8 : 1;
       built.push(new PathLayer({
-        id: 'sub-earth-l2-vertex-corridors',
-        data: l2VertexCorridorPaths,
-        getPath: (d: { path: [number, number, number][] }) => d.path,
-        getWidth: 8,
+        id: 'dynamic-traffic-links',
+        data: trafficLinks,
+        getPath: (d: RoadLinkTelemetry) => {
+          const slug = ridSlug(d.rid);
+          const poly = TRAFFIC_LINK_POLYLINES[slug] ?? [[d.lon - 0.0009, d.lat - 0.0004], [d.lon + 0.0009, d.lat + 0.0004]];
+          return poly.map(([lon, lat]) => [lon, lat, 3.5]);
+        },
+        getWidth: (d: RoadLinkTelemetry) => {
+          const isHot = highlightedTraffic.has(d.rid) || highlightedRoads.has(d.roadRid) || d.laneClosureActive;
+          return isHot ? 8 : Math.max(4, Math.min(7, d.volumeVehPerHour / 320));
+        },
         widthUnits: 'pixels',
         capRounded: true,
         jointRounded: true,
-        getColor: [214, 48, 22, 235],
-        pickable: true,
-        onClick: (info: { object?: { rid: string; label: string } }) => {
-          if (info.object) onSelectObject(info.object.rid, { label: info.object.label, kind: ':geo/RoadSegment' });
+        getColor: (d: RoadLinkTelemetry) => {
+          const isHot = highlightedTraffic.has(d.rid) || highlightedRoads.has(d.roadRid) || d.rid === selectedRid;
+          const c = trafficColor(d.congestionIndex, d.laneClosureActive, isHot);
+          return [c[0], c[1], c[2], Math.round(c[3] * roadAlpha)];
         },
+        pickable: true,
+        onClick: (info: { object?: RoadLinkTelemetry }) => {
+          if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: ':traffic/RoadLinkTelemetry' });
+        },
+        updateTriggers: { getColor: [selectedRid, vertexHighlight?.scenarioId, roadAlpha] },
       }));
     }
 
-    // 5. L-2 / L-3 Extruded 3D PLATEAU Buildings (32 buildings)
-    if ((activeScale === 'tokyo-district' || activeScale === 'tokyo-street') && l2Data && PolygonLayer) {
-      const isTranslucent = activeScale === 'tokyo-street';
+    // 7. Smooth Rising L-2 / L-3 Extruded 3D PLATEAU Buildings (elevationScale: 0 -> 1!)
+    if (l2Data && PolygonLayer && wBuildings > 0.02 && activeBand !== 'L-0.5') {
+      const isTranslucent = activeBand === 'L-3';
       built.push(new PolygonLayer({
         id: 'sub-earth-plateau-buildings',
         data: l2Data.buildings,
@@ -719,7 +1107,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         wireframe: false,
         filled: true,
         stroked: true,
-        opacity: isTranslucent ? 0.26 : 1,
+        opacity: isTranslucent ? 0.36 : Math.max(0.55, wBuildings),
         material: {
           ambient: 0.56,
           diffuse: 0.65,
@@ -727,9 +1115,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           specularColor: [248, 244, 236],
         },
         getElevation: (d: L2PlateauBuilding) => d.heightMeters,
-        elevationScale: 1,
+        elevationScale: Math.max(0.08, liveBlend.buildingElevationScale),
         getFillColor: (d: L2PlateauBuilding) =>
-          buildingColor(d, isNight, highlightedBuildings.has(d.rid), d.rid === selectedRid, isTranslucent),
+          buildingColor(d, isNight, highlightedBuildings.has(d.rid), d.rid === selectedRid, isTranslucent, wBuildings),
         getLineColor: (d: L2PlateauBuilding) => {
           if (highlightedBuildings.has(d.rid) || d.rid === selectedRid) return [185, 56, 21, 255];
           if (d.hasActiveConstruction) return [145, 36, 12, 235];
@@ -746,48 +1134,97 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           }
         },
         updateTriggers: {
-          getFillColor: [isNight, selectedRid, vertexHighlight?.scenarioId, isTranslucent],
-          getLineColor: [isNight, selectedRid, vertexHighlight?.scenarioId, isTranslucent],
+          getFillColor: [isNight, selectedRid, vertexHighlight?.scenarioId, isTranslucent, Math.round(wBuildings * 10)],
+          elevationScale: [Math.round(liveBlend.buildingElevationScale * 20)],
         },
       }));
+    }
 
-      // Active redevelopment ground perimeter halos on L-2
-      if (activeScale === 'tokyo-district') {
-        const activeRedev = l2Data.buildings.filter((b) => b.hasActiveConstruction || highlightedBuildings.has(b.rid));
-        built.push(new PolygonLayer({
-          id: 'sub-earth-l2-active-perimeters',
-          data: activeRedev,
-          getPolygon: (d: L2PlateauBuilding) => buildRectAround(d.lon, d.lat, 54, 68, 17),
-          filled: true,
-          stroked: true,
-          extruded: false,
-          getFillColor: (d: L2PlateauBuilding) =>
-            highlightedBuildings.has(d.rid) ? [185, 56, 21, 68] : [185, 56, 21, 36],
-          getLineColor: [185, 56, 21, 240],
-          getLineWidth: 2,
-          lineWidthUnits: 'pixels',
+    // 8. Underground Passages (Yaechika / Marunouchi / Gyoko / Otemachi / Gransta) dashed subsurface links
+    if (isShowDynamic && overlays.underground && undergroundPassages.length > 0 && wUnderground > 0.05 && PathLayer) {
+      const ugSegments = undergroundPassages.flatMap((ug) => {
+        const hot = highlightedUndergrounds.has(ug.rid) || rainScenarioActive || ug.rid === selectedRid;
+        return buildDashedPolylineSegments(ug.coords, 8, hot ? 34 : 26, 16).map((seg) => ({
+          ...seg,
+          passage: ug,
+          hot,
+        }));
+      });
+      built.push(new PathLayer({
+        id: 'dynamic-underground-passages',
+        data: ugSegments,
+        getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+        getWidth: (d: { hot: boolean }) => (d.hot ? 7.5 : 5.5),
+        widthUnits: 'pixels',
+        capRounded: true,
+        getColor: (d: { hot: boolean; passage: UndergroundPassageRecord }) => {
+          if (d.passage.rid === selectedRid) return [225, 58, 22, 255];
+          if (d.hot) return [8, 145, 178, a255(0.95 * wUnderground)];
+          return [30, 64, 175, a255(0.84 * wUnderground)];
+        },
+        parameters: { depthCompare: 'always', depthWriteEnabled: false },
+        pickable: true,
+        onClick: (info: { object?: { passage: UndergroundPassageRecord } }) => {
+          if (info.object) {
+            onSelectObject(info.object.passage.rid, {
+              label: info.object.passage.labelJa,
+              kind: ':geo/UndergroundPassage',
+            });
+          }
+        },
+        updateTriggers: { getColor: [selectedRid, rainScenarioActive, vertexHighlight?.scenarioId, wUnderground] },
+      }));
+    }
+
+    // 9. Events Venue Markers & Attendance Rings
+    if (isShowDynamic && overlays.events && urbanEvents.length > 0 && activeBand !== 'L-0.5') {
+      if (PathLayer) {
+        const evRings = urbanEvents.map((ev) => ({
+          ev,
+          path: buildDashedCircleSegments(ev.lon, ev.lat, Math.max(38, Math.min(180, Math.sqrt(ev.expectedAttendance) * 2.2)), 10, 14),
+        })).flatMap((item) => item.path.map((s) => ({ ...s, ev: item.ev })));
+        built.push(new PathLayer({
+          id: 'dynamic-event-rings',
+          data: evRings,
+          getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+          getWidth: (d: { ev: UrbanEventRecord }) => (highlightedEvents.has(d.ev.rid) ? 3.5 : 2.2),
+          widthUnits: 'pixels',
+          getColor: (d: { ev: UrbanEventRecord }) =>
+            highlightedEvents.has(d.ev.rid) || d.ev.rid === selectedRid
+              ? [185, 56, 21, 250]
+              : [124, 58, 237, 235],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
           pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'dynamic-event-pins',
+          data: urbanEvents,
+          getPosition: (d: UrbanEventRecord) => [d.lon, d.lat, 14],
+          radiusUnits: 'pixels',
+          getRadius: (d: UrbanEventRecord) => (highlightedEvents.has(d.rid) || d.rid === selectedRid ? 11 : 7.5),
+          getFillColor: (d: UrbanEventRecord) => (highlightedEvents.has(d.rid) ? [185, 56, 21, 250] : [124, 58, 237, 240]),
+          stroked: true,
+          getLineColor: [247, 245, 240, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: true,
+          onClick: (info: { object?: UrbanEventRecord }) => {
+            if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType });
+          },
         }));
       }
     }
 
-    // 6. L-3 Street 3D / Curbside objects (all 46 objects incl. 5 PII-redacted cameras & 4 HYPOTHESIS cranes)
-    if (activeScale === 'tokyo-street' && l3Data) {
+    // 10. L-3 Street 3D Objects (construction sites, street-view poses, cranes)
+    if (l3Data && wStreet > 0.05 && activeBand !== 'L-0.5') {
       const constructionSites = l3Data.objects.filter((o) => o.kotobaType === ':kensetsu/ConstructionSite');
-      const facades = l3Data.objects.filter((o) => o.kotobaType === ':geo/BuildingFacade');
-      const roadSegs = l3Data.objects.filter((o) => o.kotobaType === ':geo/RoadSegment');
       const signs = l3Data.objects.filter((o) => o.kotobaType === ':geo/TrafficSign');
       const signals = l3Data.objects.filter((o) => o.kotobaType === ':geo/TrafficSignal');
       const equipment = l3Data.objects.filter((o) => o.epistemicStatus === 'hypothesis');
-      const furniture = l3Data.objects.filter(
-        (o) =>
-          o.kotobaType === ':geo/StreetLight'
-          || o.kotobaType === ':geo/UtilityPole'
-          || o.kotobaType === ':geo/Manhole'
-          || o.kotobaType === ':geo/BusShelter',
-      );
 
-      // 6a. Construction site ground zones
       if (PolygonLayer && constructionSites.length > 0) {
         built.push(new PolygonLayer({
           id: 'sub-earth-l3-construction-zones',
@@ -809,33 +1246,6 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           },
         }));
       }
-
-      // 6b. Road lanes / segments around Tokyo Station
-      if (PathLayer && roadSegs.length > 0) {
-        built.push(new PathLayer({
-          id: 'sub-earth-l3-road-segments',
-          data: roadSegs,
-          getPath: (d: L3StreetObject) => {
-            const isNs = d.rid.includes('sotobori') || d.rid.includes('naka');
-            const dl = isNs ? 0.00018 : 0.00065;
-            const dlat = isNs ? 0.00058 : 0.00014;
-            return [[d.lon - dl, d.lat - dlat, 1.5], [d.lon + dl, d.lat + dlat, 1.5]];
-          },
-          getWidth: 14,
-          widthUnits: 'pixels',
-          capRounded: true,
-          getColor: (d: L3StreetObject) =>
-            d.surfaceClass?.includes('pedestrian') || d.surfaceClass?.includes('stone')
-              ? (isNight ? [217, 175, 118, 210] : [196, 176, 146, 225])
-              : (isNight ? [71, 85, 105, 220] : [126, 121, 112, 225]),
-          pickable: true,
-          onClick: (info: { object?: L3StreetObject }) => {
-            if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType, streetObj: info.object });
-          },
-        }));
-      }
-
-      // 6c. PII-redacted StreetViewScene camera FOV cones
       if (PolygonLayer && streetViewScenes.length > 0) {
         built.push(new PolygonLayer({
           id: 'sub-earth-l3-streetview-cones',
@@ -844,9 +1254,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           filled: true,
           stroked: true,
           getFillColor: (s: L3StreetViewScene) =>
-            activePoseRid === s.rid ? [29, 78, 216, 115] : [29, 78, 216, 52],
-          getLineColor: [29, 78, 216, 235],
-          getLineWidth: 1.5,
+            activePoseRid === s.rid ? [29, 78, 216, 115] : [29, 78, 216, 48],
+          getLineColor: [29, 78, 216, 230],
+          getLineWidth: 1.4,
           lineWidthUnits: 'pixels',
           pickable: true,
           onClick: (info: { object?: L3StreetViewScene }) => {
@@ -854,8 +1264,6 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           },
         }));
       }
-
-      // 6d. Heavy Equipment HYPOTHESIS vertical 3D mast + amber/vermilion dashed-style ring halo
       if (ColumnLayer && equipment.length > 0) {
         built.push(new ColumnLayer({
           id: 'sub-earth-l3-equipment-masts',
@@ -876,57 +1284,111 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           },
         }));
       }
-
       if (PathLayer && equipment.length > 0) {
+        const hypEquipRings = equipment.flatMap((d) =>
+          buildDashedCircleSegments(d.lon, d.lat, 22, 6, 10).map((s) => ({ ...s, obj: d })),
+        );
         built.push(new PathLayer({
           id: 'sub-earth-l3-hypothesis-rings',
-          data: equipment,
-          getPath: (d: L3StreetObject) => buildCircleRing(d.lon, d.lat, 20, 24).map(([lon, lat]) => [lon, lat, 4]),
+          data: hypEquipRings,
+          getPath: (d: { path: Array<[number, number, number]> }) => d.path,
           getWidth: 2.5,
           widthUnits: 'pixels',
           getColor: [217, 119, 6, 250],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
           pickable: false,
         }));
       }
-
-      // 6e. Curbside point markers (facades, signs, signals, furniture, cameras)
       if (ScatterplotLayer) {
-        const makeMarkerLayer = (
-          id: string,
-          data: L3StreetObject[],
-          radiusPx: number,
-          fill: [number, number, number, number],
-          line: [number, number, number, number],
-          alt = 6,
-        ) => {
-          if (data.length === 0) return;
-          built.push(new ScatterplotLayer({
-            id,
-            data,
-            getPosition: (d: L3StreetObject) => [d.lon, d.lat, alt],
-            radiusUnits: 'pixels',
-            getRadius: (d: L3StreetObject) => (d.rid === selectedRid ? radiusPx + 4 : radiusPx),
-            getFillColor: fill,
-            stroked: true,
-            getLineColor: (d: L3StreetObject) => (d.rid === selectedRid ? [185, 56, 21, 255] : line),
-            lineWidthUnits: 'pixels',
-            getLineWidth: 1.8,
-            pickable: true,
-            onClick: (info: { object?: L3StreetObject }) => {
-              if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType, streetObj: info.object });
-            },
-          }));
-        };
-
-        makeMarkerLayer('sub-earth-l3-facades', facades, 6, [166, 70, 50, 240], [247, 245, 240, 245], 10);
-        makeMarkerLayer('sub-earth-l3-signs', signs, 5.5, [29, 78, 216, 245], [247, 245, 240, 250], 11);
-        makeMarkerLayer('sub-earth-l3-signals', signals, 6.5, [15, 118, 110, 245], [247, 245, 240, 250], 13);
-        makeMarkerLayer('sub-earth-l3-furniture', furniture, 4, [87, 83, 78, 220], [247, 245, 240, 230], 5);
-        makeMarkerLayer('sub-earth-l3-cameras', streetViewScenes, 6.5, [37, 99, 235, 250], [247, 245, 240, 255], 7);
+        built.push(new ScatterplotLayer({
+          id: 'sub-earth-l3-signs',
+          data: [...signs, ...signals],
+          getPosition: (d: L3StreetObject) => [d.lon, d.lat, 11],
+          radiusUnits: 'pixels',
+          getRadius: 5.5,
+          getFillColor: (d: L3StreetObject) => (d.kotobaType === ':geo/TrafficSignal' ? [15, 118, 110, 245] : [29, 78, 216, 245]),
+          stroked: true,
+          getLineColor: [247, 245, 240, 250],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.5,
+          pickable: true,
+          onClick: (info: { object?: L3StreetObject }) => {
+            if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType, streetObj: info.object });
+          },
+        }));
       }
     }
 
-    // 7. Collision-guarded floating pill labels
+    // 11. Dynamic Mobility Vehicles (Observed Transit + PII-redacted CV Hypothesis dashed ring)
+    if (isShowDynamic && overlays.vehicles && vehicles.length > 0 && activeBand !== 'L-0.5') {
+      const obsVehicles = vehicles.filter((v) => v.epistemicStatus === 'observed');
+      const hypVehicles = vehicles.filter((v) => v.epistemicStatus === 'hypothesis');
+
+      if (ColumnLayer && hypVehicles.length > 0) {
+        built.push(new ColumnLayer({
+          id: 'dynamic-vehicles-hypothesis-bars',
+          data: hypVehicles,
+          diskResolution: 8,
+          radius: 7,
+          extruded: true,
+          getPosition: (v: DynamicVehicleRecord) => [v.lon, v.lat],
+          getElevation: 24,
+          getFillColor: (v: DynamicVehicleRecord) => (highlightedVehicles.has(v.rid) || v.rid === selectedRid ? [185, 56, 21, 250] : [217, 119, 6, 240]),
+          stroked: true,
+          getLineColor: [146, 64, 14, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+          pickable: true,
+          onClick: (info: { object?: DynamicVehicleRecord }) => {
+            if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType });
+          },
+        }));
+      }
+      if (PathLayer && hypVehicles.length > 0) {
+        const hypVehRings = hypVehicles.flatMap((v) =>
+          buildDashedCircleSegments(v.lon, v.lat, 28, 7, 10).map((s) => ({ ...s, vehicle: v })),
+        );
+        built.push(new PathLayer({
+          id: 'dynamic-vehicles-hypothesis-rings',
+          data: hypVehRings,
+          getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+          getWidth: 3.2,
+          widthUnits: 'pixels',
+          getColor: (d: { vehicle: DynamicVehicleRecord }) =>
+            highlightedVehicles.has(d.vehicle.rid) || d.vehicle.rid === selectedRid
+              ? [185, 56, 21, 255]
+              : [217, 119, 6, 255],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'dynamic-vehicles-observed',
+          data: obsVehicles,
+          getPosition: (v: DynamicVehicleRecord) => [v.lon, v.lat, 12],
+          radiusUnits: 'pixels',
+          getRadius: (v: DynamicVehicleRecord) => (highlightedVehicles.has(v.rid) || v.rid === selectedRid ? 11 : 8.5),
+          getFillColor: (v: DynamicVehicleRecord) => {
+            if (highlightedVehicles.has(v.rid) || v.rid === selectedRid) return [185, 56, 21, 255];
+            if (v.vehicleClass === 'shinkansen') return [29, 78, 216, 250];
+            if (v.vehicleClass === 'rail') return [21, 128, 61, 250];
+            return [15, 118, 110, 250];
+          },
+          stroked: true,
+          getLineColor: [247, 245, 240, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: true,
+          onClick: (info: { object?: DynamicVehicleRecord }) => {
+            if (info.object) onSelectObject(info.object.rid, { label: info.object.labelJa, kind: info.object.kotobaType });
+          },
+        }));
+      }
+    }
+
+    // 12. Collision-guarded floating pill labels
     if (TextLayer && labels.length > 0) {
       built.push(new TextLayer({
         id: 'sub-earth-labels',
@@ -934,23 +1396,32 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         characterSet: 'auto',
         getPosition: (d: { position: [number, number, number] }) => d.position,
         getText: (d: { text: string }) => d.text,
-        getSize: (d: { kind: string }) => (d.kind === 'landmark' || d.kind === 'hypothesis' ? 11.5 : 10.5),
+        getSize: (d: { kind: string }) => (d.kind === 'landmark' || d.kind === 'hypothesis' || d.kind === 'hub' ? 11.5 : 10.2),
         getColor: (d: { kind: string }) => {
           if (d.kind === 'hypothesis') return [146, 64, 14, 255];
-          if (d.kind === 'site') return [185, 56, 21, 255];
-          if (d.kind === 'scene') return [29, 78, 216, 255];
+          if (d.kind === 'site' || d.kind === 'hub') return [185, 56, 21, 255];
+          if (d.kind === 'underground') return [8, 145, 178, 255];
+          if (d.kind === 'event') return [109, 40, 217, 255];
+          if (d.kind === 'vehicle') return [15, 118, 110, 255];
+          if (d.kind === 'flow') return [146, 64, 14, 255];
           if (d.kind === 'rail') return [21, 128, 61, 255];
           return isNight ? [243, 244, 246, 255] : [22, 22, 20, 255];
         },
         background: true,
         getBackgroundColor: (d: { kind: string }) => {
-          if (d.kind === 'hypothesis') return [254, 243, 199, 242];
-          if (d.kind === 'site') return [254, 226, 226, 240];
-          return isNight ? [15, 23, 42, 228] : [247, 245, 240, 238];
+          if (d.kind === 'hypothesis') return [254, 243, 199, 246];
+          if (d.kind === 'underground') return [236, 254, 255, 244];
+          if (d.kind === 'event') return [245, 243, 255, 244];
+          if (d.kind === 'vehicle') return [240, 253, 250, 244];
+          if (d.kind === 'site') return [254, 226, 226, 242];
+          return isNight ? [15, 23, 42, 230] : [247, 245, 240, 240];
         },
         getBorderColor: (d: { kind: string }) => {
-          if (d.kind === 'hypothesis') return [217, 119, 6, 240];
-          if (d.kind === 'site') return [185, 56, 21, 235];
+          if (d.kind === 'hypothesis') return [217, 119, 6, 245];
+          if (d.kind === 'underground') return [8, 145, 178, 240];
+          if (d.kind === 'event') return [124, 58, 237, 235];
+          if (d.kind === 'vehicle') return [15, 118, 110, 235];
+          if (d.kind === 'site' || d.kind === 'hub') return [185, 56, 21, 240];
           return isNight ? [71, 85, 105, 200] : [217, 212, 199, 235];
         },
         getBorderWidth: 1,
@@ -966,11 +1437,18 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   }, [
     DeckGLComponent,
     layersModule,
-    activeScale,
+    activeBand,
+    lMinus05Data,
     l1Data,
     l2Data,
     l3Data,
-    l2VertexCorridorPaths,
+    flowMeshes,
+    undergroundPassages,
+    trafficLinks,
+    urbanEvents,
+    vehicles,
+    overlays,
+    rainScenarioActive,
     streetViewScenes,
     activePoseRid,
     isNight,
@@ -978,8 +1456,20 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     highlightedRoads,
     highlightedBuildings,
     highlightedSites,
+    highlightedUndergrounds,
+    highlightedVehicles,
+    highlightedEvents,
+    highlightedTraffic,
     vertexHighlight?.scenarioId,
     labels,
+    wJapan,
+    wL1,
+    wBuildings,
+    wUnderground,
+    wStreet,
+    liveBlend.buildingElevationScale,
+    liveBlend.log10Km,
+    isShowDynamic,
     onSelectObject,
   ]);
 
@@ -995,31 +1485,62 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         <DeckGLComponent
           views={deckViews}
           viewState={viewState}
-          onViewStateChange={(params: { viewState: SubEarthViewState }) => {
+          onViewStateChange={(params: { viewState: SubEarthViewState; interactionState?: { isRotating?: boolean; isZooming?: boolean } }) => {
             const vs = params.viewState;
-            const nextVs: SubEarthViewState = {
-              longitude: Number(vs.longitude ?? 139.7666),
-              latitude: Number(vs.latitude ?? 35.6812),
-              zoom: Number(vs.zoom ?? 15.8),
-              pitch: Number(vs.pitch ?? 54),
-              bearing: Number(vs.bearing ?? -20),
-            };
-            setViewState(nextVs);
-            onSubEarthZoomChange?.(nextVs.zoom);
+            const interaction = params.interactionState;
+            if (interaction?.isRotating) {
+              manualPitchOverrideRef.current = true;
+            }
+            const nextZoom = Number(vs.zoom ?? 15.85);
+            const spanKm = viewSpanKmFromMapZoom(nextZoom);
+            const autoBlend = computeSeamlessScaleBlend(spanKm);
+            const nextPitch = manualPitchOverrideRef.current
+              ? Number(vs.pitch ?? autoBlend.cameraPitchDeg)
+              : autoBlend.cameraPitchDeg;
+            setViewState({
+              longitude: Number(vs.longitude ?? 139.7668),
+              latitude: Number(vs.latitude ?? 35.6810),
+              zoom: nextZoom,
+              pitch: nextPitch,
+              bearing: Number(vs.bearing ?? -18),
+            });
           }}
-          controller={{ doubleClickZoom: true, minZoom: 10, maxZoom: 19.5, maxPitch: 72 }}
+          controller={{ doubleClickZoom: true, minZoom: 4.5, maxZoom: 19.5, maxPitch: 72 }}
           layers={deckLayers}
           getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
             const obj = info.object;
             if (!obj) return null;
-            if (info.layer?.id === 'sub-earth-plateau-buildings') {
+            const lid = info.layer?.id ?? '';
+            if (lid === 'sub-earth-plateau-buildings') {
               return { text: `${String(obj.nameJa ?? '')} · ${String(obj.heightMeters ?? '')}m (${String(obj.zoningCode ?? '')})` };
             }
-            if (info.layer?.id?.startsWith('sub-earth-l3-')) {
-              const ep = obj.epistemicStatus === 'hypothesis' ? ' [HYPOTHESIS]' : '';
+            if (lid === 'dynamic-human-flow-mesh' || lid === 'dynamic-human-flow-columns') {
+              return { text: `${String(obj.districtJa ?? '')} 250m: ${String(obj.aggregateCount ?? '')}人 (k≥${String(obj.kAnonymityMin ?? 15)} 匿名集計・地下割合 ${String(obj.undergroundSharePct ?? 0)}%)` };
+            }
+            if (lid === 'dynamic-traffic-links') {
+              return { text: `${String(obj.labelJa ?? '')} · ${String(obj.volumeVehPerHour ?? '')}台/h · ${String(obj.avgSpeedKmH ?? '')}km/h · 大型車 ${String(obj.heavyVehicleRatioPct ?? '')}%` };
+            }
+            if (lid === 'dynamic-underground-passages') {
+              const p = obj.passage as UndergroundPassageRecord | undefined;
+              return p ? { text: `${p.labelJa}（深度 ${p.depthMeters}m · 雨天退避対応）` } : null;
+            }
+            if (lid === 'dynamic-vehicles-observed') {
+              return { text: `${String(obj.labelJa ?? '')} · PII Gate: ナンバー非保持 ✓` };
+            }
+            if (lid === 'dynamic-vehicles-hypothesis-bars') {
+              return { text: `${String(obj.labelJa ?? '')} [◎ HYPOTHESIS · PII redacted]` };
+            }
+            if (lid === 'dynamic-event-pins') {
+              return { text: `${String(obj.labelJa ?? '')} · 想定 ${String(obj.expectedAttendance ?? 0).toLocaleString()}名` };
+            }
+            if (lid.startsWith('bridge-l-05-')) {
+              return { text: String(obj.nameJa ?? '') };
+            }
+            if (lid.startsWith('sub-earth-l3-')) {
+              const ep = obj.epistemicStatus === 'hypothesis' ? ' [◎ HYPOTHESIS]' : '';
               return { text: `${String(obj.labelJa ?? '')}${ep}` };
             }
-            if (info.layer?.id?.startsWith('sub-earth-l1-')) {
+            if (lid.startsWith('sub-earth-l1-')) {
               return { text: String(obj.nameJa ?? obj.label ?? '') };
             }
             return null;
@@ -1027,12 +1548,12 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           onError={() => onWebGlError()}
         />
       ) : (
-        <div className="yv-earth-status-pill">Initializing Sub-Earth 3D canvas…</div>
+        <div className="yv-earth-status-pill">Initializing persistent Sub-Earth 3D MapView…</div>
       )}
 
       {/* L-3 Street Pose Selector bar */}
-      {activeScale === 'tokyo-street' && streetViewScenes.length > 0 ? (
-        <div className="yv-street-pose-bar" data-testid="street-pose-selector" role="toolbar" aria-label="Street camera poses">
+      {activeBand === 'L-3' && streetViewScenes.length > 0 ? (
+        <div className="yv-street-pose-bar yv-street-pose-bar-dynamic" data-testid="street-pose-selector" role="toolbar" aria-label="Street camera poses">
           {streetViewScenes.map((scene) => {
             const slug = ridSlug(scene.rid);
             const active = activePoseRid === scene.rid;
@@ -1051,42 +1572,65 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         </div>
       ) : null}
 
-      {/* Top-left Legend / Verification Card (hidden when Vertex panel is open for zero collision) */}
+      {/* Top-left Legend / Verification Card (clears overlay bar & hidden when Vertex panel is open) */}
       {!vertexOpen ? (
         <div
-          className={activeScale === 'tokyo-street' ? 'yv-sub-earth-legend yv-sub-earth-legend-street' : 'yv-sub-earth-legend'}
+          className={
+            activeBand === 'L-3'
+              ? 'yv-sub-earth-legend yv-sub-earth-legend-street'
+              : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5'
+                ? 'yv-sub-earth-legend yv-sub-earth-legend-dynamic'
+                : 'yv-sub-earth-legend'
+          }
           data-testid="sub-earth-legend"
         >
           <strong>
-            {activeScale === 'tokyo-city'
-              ? 'L-1 Tokyo Station Corridors · 丸の内・大手町・八重洲'
-              : activeScale === 'tokyo-district'
-                ? 'L-2 PLATEAU 3D Buildings (32 bldgs)'
-                : 'L-3 Street 3D Objects (46 obj · 5 poses)'}
+            {activeBand === 'L-0.5'
+              ? 'L-0.5 Japan Archipelago · 新幹線・高速幹線 (persistent MapView)'
+              : activeBand === 'L-1'
+                ? 'L-1 Tokyo Metro Corridors · 丸の内・大手町・八重洲'
+                : activeBand === 'L-1.5'
+                  ? 'L-1.5 Central Tokyo · k≥15 匿名人流・催事・3D立ち上がり'
+                  : activeBand === 'L-2'
+                    ? 'L-2 PLATEAU 3D Buildings (32 bldgs · continuous backdrop)'
+                    : activeBand === 'L-2.5'
+                      ? 'L-2.5 Tokyo Block · 地下街（ヤエチカ等）・道路交通量'
+                      : 'L-3 Street 3D · 車両（PII非保持 / ◎ HYPOTHESIS）・工事帯'}
           </strong>
           <div className="yv-sub-earth-badges">
             <span className="yv-sub-earth-ok" data-testid="sub-earth-sha256-badge">
               {verifiedTileIds.length > 0 ? '2-pin SHA-256 ✓' : status === 'error' ? 'SHA-256 ERR' : 'verifying…'}
             </span>
-            {activeScale === 'tokyo-street' || piiGateBadgeStatus === 'redacted-verified' ? (
-              <span className="yv-sub-earth-ok" data-testid="sub-earth-pii-badge">
-                {'PII Gate: ' + (piiGateBadgeStatus ?? 'redacted-verified') + ' ✓'}
-              </span>
-            ) : null}
-            <span className="yv-sub-earth-mono">0 external hosts</span>
+            <span className="yv-sub-earth-ok" data-testid="sub-earth-pii-badge">
+              {activeBand === 'L-1.5' || activeBand === 'L-2.5'
+                ? 'k≥15 匿名集計・個人追跡なし'
+                : activeBand === 'L-3' || piiGateBadgeStatus === 'redacted-verified'
+                  ? 'PII Gate: ナンバー非保持 ✓'
+                  : '0 external hosts'}
+            </span>
+            <span className="yv-sub-earth-mono">
+              {`pitch ${Math.round(viewState.pitch)}° · 3D ${Math.round(liveBlend.buildingElevationScale * 100)}%`}
+            </span>
           </div>
-          {activeScale === 'tokyo-district' ? (
+          {activeBand === 'L-1.5' ? (
+            <div className="yv-sub-earth-swatch-row">
+              <span><i style={{ background: rainScenarioActive ? '#0891b2' : '#d97706' }} />250m 匿名人流</span>
+              <span><i style={{ background: '#7c3aed' }} />催事会場</span>
+              <span><i style={{ background: '#1d4ed8' }} />新幹線・鉄道軸</span>
+            </div>
+          ) : activeBand === 'L-2' || activeBand === 'L-2.5' ? (
             <div className="yv-sub-earth-swatch-row">
               <span><i style={{ background: '#a64632' }} />丸の内駅舎</span>
-              <span><i style={{ background: '#b93815' }} />再開発工事</span>
-              <span><i style={{ background: '#d6d0c4' }} />オフィス高層棟</span>
+              <span><i style={{ background: '#0891b2' }} />地下通路</span>
+              <span><i style={{ background: '#d9480f' }} />混雑道路</span>
+              <span><i style={{ background: '#0f766e' }} />順調道路</span>
             </div>
-          ) : activeScale === 'tokyo-street' ? (
+          ) : activeBand === 'L-3' ? (
             <div className="yv-sub-earth-swatch-row">
+              <span><i style={{ background: '#0f766e' }} />公共交通 (PII非保持)</span>
+              <span><i style={{ background: '#d97706' }} />◎ HYPOTHESIS (破線)</span>
               <span><i style={{ background: '#b93815' }} />工事帯</span>
-              <span><i style={{ background: '#d97706' }} />◎ HYPOTHESIS</span>
-              <span><i style={{ background: '#1d4ed8' }} />標識・視点</span>
-              <span><i style={{ background: '#0f766e' }} />信号</span>
+              <span><i style={{ background: '#0891b2' }} />地下通路</span>
             </div>
           ) : null}
           {error ? <span style={{ color: '#b93815' }}>{error}</span> : null}

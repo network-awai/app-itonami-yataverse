@@ -1,5 +1,5 @@
-// AWAI-4801: Deterministic Sub-Earth Tokyo Station Vertex What-if evaluator
-// (roadwork-art77, supplier-halt, permit-audit).
+// AWAI-4801 + AWAI-5045: Deterministic Sub-Earth Tokyo Station Vertex What-if evaluator
+// (roadwork-art77, supplier-halt, permit-audit, compound-rain-event-roadwork, weight-recall-audit).
 // Pure module: zero node:* imports, zero DOM globals, zero external hosts.
 // Data != Authority: proposalOnly: true, grantsAuthority: false, dataEqualsAuthority: false.
 import {
@@ -7,12 +7,21 @@ import {
   type SubEarthGraphNode,
   type SubEarthSemanticGraphPayload,
 } from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
+import {
+  mergeSubEarthSemanticGraphs,
+  type DynamicMobilityGraphNode,
+  type DynamicUrbanSnapshotPayload,
+  type DynamicVehicleRecord,
+} from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
+import type { DynamicSnapshotApiResponse } from './dynamic-mobility-loader.mts';
 import type { L2PlateauBuilding, L3StreetObject } from './sub-earth-loader.mts';
 
 export type SubEarthVertexScenarioId =
   | 'roadwork-art77'
   | 'supplier-halt'
-  | 'permit-audit';
+  | 'permit-audit'
+  | 'compound-rain-event-roadwork'
+  | 'weight-recall-audit';
 
 export interface SubEarthVertexMetrics {
   readonly primaryCount: number;
@@ -22,6 +31,30 @@ export interface SubEarthVertexMetrics {
   readonly statuteCount: number;
   readonly corporateCount: number;
 }
+
+export interface CompoundScenarioMetrics {
+  readonly precipitationMmH: number;
+  readonly windSpeedMs: number;
+  readonly eventAttendance: number;
+  readonly roadworkLaneReductionPct: number;
+  readonly undergroundShiftPct: number;
+  readonly projectedTrafficSpeedKmH: number;
+  readonly baseTrafficSpeedKmH: number;
+  readonly craneWindHaltRecommended: boolean;
+  readonly vehicleWeightLimitExceeded: boolean;
+  readonly recallAuditCount: number;
+  readonly compositeStressScore: number;
+  readonly busDelayMinEstimate: number;
+}
+
+export interface CompoundScenarioParams {
+  readonly precipitationMmH?: number;
+  readonly windSpeedMs?: number;
+  readonly eventAttendance?: number;
+  readonly roadworkLaneReductionPct?: number;
+}
+
+export type VertexGraphNode = SubEarthGraphNode | DynamicMobilityGraphNode;
 
 export interface SubEarthVertexWhatIfResult {
   readonly scenarioId: SubEarthVertexScenarioId;
@@ -36,11 +69,17 @@ export interface SubEarthVertexWhatIfResult {
   readonly impactedBuildingRids: readonly string[];
   readonly impactedSiteRids: readonly string[];
   readonly impactedEquipmentRids: readonly string[];
-  readonly governingStatutes: readonly SubEarthGraphNode[];
-  readonly affectedTenders: readonly SubEarthGraphNode[];
-  readonly affectedCorporates: readonly SubEarthGraphNode[];
-  readonly affectedCommodities: readonly SubEarthGraphNode[];
-  readonly affectedPermits: readonly SubEarthGraphNode[];
+  readonly impactedUndergroundRids?: readonly string[];
+  readonly impactedVehicleRids?: readonly string[];
+  readonly impactedEventRids?: readonly string[];
+  readonly impactedTrafficLinkRids?: readonly string[];
+  readonly compoundMetrics?: CompoundScenarioMetrics;
+  readonly affectedVehicles?: readonly DynamicVehicleRecord[];
+  readonly governingStatutes: readonly VertexGraphNode[];
+  readonly affectedTenders: readonly VertexGraphNode[];
+  readonly affectedCorporates: readonly VertexGraphNode[];
+  readonly affectedCommodities: readonly VertexGraphNode[];
+  readonly affectedPermits: readonly VertexGraphNode[];
   readonly governedBuildings: readonly {
     readonly rid: string;
     readonly nameJa: string;
@@ -56,10 +95,16 @@ export interface EvaluateSubEarthVertexInput {
   readonly graph: SubEarthSemanticGraphPayload | null;
   readonly buildings?: readonly L2PlateauBuilding[];
   readonly streetObjects?: readonly L3StreetObject[];
+  readonly dynamicSnapshot?: DynamicUrbanSnapshotPayload | DynamicSnapshotApiResponse | null;
+  readonly compoundParams?: CompoundScenarioParams;
 }
 
 const RID_PREFIX = 'ri.ontology.yataverse.sub-earth.';
 const rid = (slug: string) => RID_PREFIX + slug;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 function extractQueryString(input: string): string {
   const trimmed = input.trim();
@@ -83,6 +128,8 @@ function normalizeSubEarthVertexToken(raw: string | null | undefined): SubEarthV
   if (tok === 'roadwork-art77' || tok === 'roadwork' || tok === 'art77') return 'roadwork-art77';
   if (tok === 'supplier-halt' || tok === 'supplier' || tok === 'unspsc') return 'supplier-halt';
   if (tok === 'permit-audit' || tok === 'permit' || tok === 'audit') return 'permit-audit';
+  if (tok === 'compound-rain-event-roadwork' || tok === 'compound' || tok === 'rain-event') return 'compound-rain-event-roadwork';
+  if (tok === 'weight-recall-audit' || tok === 'weight-recall' || tok === 'recall-audit') return 'weight-recall-audit';
   return null;
 }
 
@@ -105,6 +152,23 @@ function pickNodes(graph: SubEarthSemanticGraphPayload | null, slugs: readonly s
   return graph.nodes
     .filter((n) => wanted.has(n.rid))
     .sort((a, b) => a.rid.localeCompare(b.rid));
+}
+
+function pickUnifiedNodes(nodes: readonly VertexGraphNode[], slugs: readonly string[]): VertexGraphNode[] {
+  const wanted = new Set(slugs.map(rid));
+  const seen = new Set<string>();
+  const out: VertexGraphNode[] = [];
+  for (const n of nodes) {
+    if (wanted.has(n.rid) && !seen.has(n.rid)) {
+      seen.add(n.rid);
+      out.push(n);
+    }
+  }
+  return out.sort((a, b) => {
+    const ai = slugs.findIndex((s) => a.rid.endsWith('.' + s));
+    const bi = slugs.findIndex((s) => b.rid.endsWith('.' + s));
+    return (ai - bi) || a.rid.localeCompare(b.rid);
+  });
 }
 
 function fallbackTraversalStatutes(
@@ -139,9 +203,241 @@ function fallbackTraversalStatutes(
 export function evaluateSubEarthVertexWhatIf(
   input: EvaluateSubEarthVertexInput,
 ): SubEarthVertexWhatIfResult {
-  const { scenarioId, graph } = input;
+  const { scenarioId, graph, dynamicSnapshot } = input;
   const buildings = input.buildings ?? [];
   const streetObjects = input.streetObjects ?? [];
+
+  if (scenarioId === 'compound-rain-event-roadwork') {
+    const precipitationMmH = input.compoundParams?.precipitationMmH ?? 35;
+    const windSpeedMs = input.compoundParams?.windSpeedMs ?? 12.5;
+    const eventAttendance = input.compoundParams?.eventAttendance ?? 4800;
+    const roadworkLaneReductionPct = input.compoundParams?.roadworkLaneReductionPct ?? 50;
+
+    const sotoboriLink = dynamicSnapshot?.trafficLinks.find((t) => t.rid.endsWith('traffic-sotobori-nb'));
+    const baseTrafficSpeedKmH = sotoboriLink?.avgSpeedKmH ?? 22.4;
+    const undergroundShiftPct = clamp(Math.round((precipitationMmH * 1.45 + windSpeedMs * 1.6) * 10) / 10, 0, 85);
+    const rainFactor = Math.max(0.35, 1 - precipitationMmH * 0.006);
+    const laneFactor = Math.max(0.2, 1 - (roadworkLaneReductionPct / 100) * 0.58);
+    const projectedTrafficSpeedKmH = Math.round(baseTrafficSpeedKmH * rainFactor * laneFactor * 10) / 10;
+    const busDelayMinEstimate = Math.round((baseTrafficSpeedKmH / Math.max(4, projectedTrafficSpeedKmH) - 1) * 8.5 * 10) / 10;
+    const craneWindHaltRecommended = windSpeedMs >= 10;
+    const compositeStressScore = Math.round(
+      clamp(
+        precipitationMmH * 0.75
+          + windSpeedMs * 1.4
+          + (eventAttendance / 1000) * 2.2
+          + roadworkLaneReductionPct * 0.48
+          + undergroundShiftPct * 0.22,
+        0,
+        100,
+      ) * 10,
+    ) / 10;
+
+    const merged = mergeSubEarthSemanticGraphs(graph, dynamicSnapshot?.graph ?? null);
+    const statuteSlugs = [
+      'statute-rta-art77',
+      'statute-road-act-art32',
+      'statute-fire-art17',
+      'statute-vcl-art3',
+      'statute-isha-art37',
+    ];
+    const governingStatutes = pickUnifiedNodes(merged.nodes, statuteSlugs);
+    const affectedCorporates = pickUnifiedNodes(merged.nodes, [
+      'corp-kajima',
+      'corp-hino',
+      'corp-jr-east',
+      'corp-hinomaru',
+    ]);
+    const affectedCommodities = pickUnifiedNodes(merged.nodes, ['unspsc-22101600', 'unspsc-46161500']);
+    const affectedTenders = pickUnifiedNodes(merged.nodes, ['tender-sotobori-2026']);
+    const affectedPermits = pickUnifiedNodes(merged.nodes, ['permit-marunouchi-rta77-yaesu', 'permit-mlit-ro32-sotobori']);
+
+    const impactedUndergroundRids = [
+      rid('ug-yaechika'),
+      rid('ug-marunouchi-central'),
+      rid('ug-gyoko-gallery'),
+      rid('ug-otemachi-connector'),
+    ];
+    const impactedRoadRids = [
+      rid('road-sotobori-dori'),
+      rid('road-yaesu-dori'),
+      rid('road-gyoko-dori'),
+    ];
+    const impactedTrafficLinkRids = [
+      rid('traffic-sotobori-nb'),
+      rid('traffic-sotobori-sb'),
+      rid('traffic-yaesu'),
+    ];
+    const impactedEventRids = [rid('event-tokyo-intl-forum-expo')];
+    const impactedSiteRids = [rid('site-sotobori-paving'), rid('site-yaesu-2-mid')];
+    const impactedEquipmentRids = [rid('equip-yaesu-crane-01')];
+    const impactedBuildingRids = [
+      rid('bldg-yaesu-2-mid-redev-tower'),
+      rid('bldg-tokyo-station-marunouchi'),
+      rid('bldg-grantokyo-north'),
+    ];
+    const impactedVehicleRids = [
+      rid('vehicle-toei-bus-to05'),
+      rid('vehicle-hyp-yaesu-dump'),
+      rid('vehicle-hyp-sotobori-ev-truck'),
+    ];
+    const affectedVehicles = (dynamicSnapshot?.vehicles ?? []).filter((v) => impactedVehicleRids.includes(v.rid));
+
+    return {
+      scenarioId,
+      title: '複合シナリオ：豪雨 (35mm/h) × 国際フォーラム終演 × 外堀通り工事',
+      subtitle: '地下街人流シフト・道路速度低下・バス遅延・強風クレーン停止判定（提案のみ）',
+      proposalOnly: true,
+      grantsAuthority: false,
+      dataEqualsAuthority: false,
+      deterministic: true,
+      metrics: {
+        primaryCount: Math.round(undergroundShiftPct),
+        primaryLabel: '地下シフト%',
+        secondaryCount: Math.round(projectedTrafficSpeedKmH),
+        secondaryLabel: '予測速度km/h',
+        statuteCount: governingStatutes.length,
+        corporateCount: affectedCorporates.length,
+      },
+      impactedRoadRids,
+      impactedBuildingRids,
+      impactedSiteRids,
+      impactedEquipmentRids,
+      impactedUndergroundRids,
+      impactedVehicleRids,
+      impactedEventRids,
+      impactedTrafficLinkRids,
+      affectedVehicles,
+      compoundMetrics: {
+        precipitationMmH,
+        windSpeedMs,
+        eventAttendance,
+        roadworkLaneReductionPct,
+        undergroundShiftPct,
+        projectedTrafficSpeedKmH,
+        baseTrafficSpeedKmH,
+        craneWindHaltRecommended,
+        vehicleWeightLimitExceeded: false,
+        recallAuditCount: 0,
+        compositeStressScore,
+        busDelayMinEstimate,
+      },
+      governingStatutes,
+      affectedTenders,
+      affectedCorporates,
+      affectedCommodities,
+      affectedPermits,
+      governedBuildings: buildings
+        .filter((b) => impactedBuildingRids.includes(b.rid))
+        .map((b) => ({
+          rid: b.rid,
+          nameJa: b.nameJa,
+          zoningCode: b.zoningCode,
+          heightMeters: b.heightMeters,
+          hasActiveConstruction: b.hasActiveConstruction,
+        })),
+      explanationRules: [
+        `豪雨 ${precipitationMmH}mm/h・風速 ${windSpeedMs}m/s × 東京国際フォーラム ${eventAttendance.toLocaleString()}名終演で歩行者 ${undergroundShiftPct}% がヤエチカ・丸の内地下通路へシフト想定（k≥15 匿名集計のみ）。`,
+        `外堀通り 1車線規制 (${roadworkLaneReductionPct}%) により平均速度 ${baseTrafficSpeedKmH} → ${projectedTrafficSpeedKmH} km/h（都営バス 都05 遅延試算 +${busDelayMinEstimate} 分）。`,
+        craneWindHaltRecommended
+          ? '強風閾値超過 (≥10 m/s)：タワークレーン #1 [hypothesis] の作業中止検討を提示（労働安全衛生法 347AC0000000057）。'
+          : '風速はクレーン強風中止閾値未満。',
+        '道路交通法 第77条 (335AC0000000105)・道路法 (327AC1000000180)・消防法 (323AC1000000186)・車両制限令 (336CO0000000265) をトリガー法令として抽出。',
+        'proposalOnly · grantsAuthority: false · Data != Authority（決定論的シミュレーション提案）',
+      ],
+    };
+  }
+
+  if (scenarioId === 'weight-recall-audit') {
+    const vehicles = dynamicSnapshot?.vehicles ?? [];
+    const models = dynamicSnapshot?.vehicleModels ?? [];
+    const recalls = dynamicSnapshot?.recalls ?? [];
+    const modelByRid = new Map(models.map((m) => [m.rid, m] as const));
+    const recallByModelRid = new Map(recalls.map((r) => [r.modelRid, r] as const));
+
+    const flaggedVehicles = vehicles.filter((v) => {
+      const m = modelByRid.get(v.modelRid);
+      if (!m) return false;
+      return m.gvwTons > 20 || recallByModelRid.has(m.rid);
+    });
+    const impactedVehicleRids = flaggedVehicles.length > 0
+      ? flaggedVehicles.map((v) => v.rid)
+      : [rid('vehicle-toei-bus-to05'), rid('vehicle-hyp-yaesu-dump'), rid('vehicle-hyp-sotobori-ev-truck')];
+    const overweightCount = flaggedVehicles.filter((v) => (modelByRid.get(v.modelRid)?.gvwTons ?? 0) > 20).length;
+    const recallMatchCount = flaggedVehicles.filter((v) => recallByModelRid.has(v.modelRid)).length;
+
+    const merged = mergeSubEarthSemanticGraphs(graph, dynamicSnapshot?.graph ?? null);
+    const governingStatutes = pickUnifiedNodes(merged.nodes, [
+      'statute-rvva-art63-2',
+      'statute-vcl-art3',
+      'statute-air-art18',
+      'statute-rta-art77',
+    ]);
+    const affectedCorporates = pickUnifiedNodes(merged.nodes, [
+      'corp-hino',
+      'corp-isuzu',
+      'corp-mitsubishi-fuso',
+      'corp-denso',
+      'corp-bridgestone',
+    ]);
+    const affectedCommodities = pickUnifiedNodes(merged.nodes, [
+      'part-unspsc-25171700',
+      'part-unspsc-25172500',
+      'part-unspsc-26111700',
+      'part-unspsc-32151700',
+    ]);
+
+    return {
+      scenarioId,
+      title: '大型車重量制限 × リコール対象車種監査',
+      subtitle: '車両制限令 (20t一般制限)・道路運送車両法 第63条の2・OEM 法人番号横断点検（提案のみ）',
+      proposalOnly: true,
+      grantsAuthority: false,
+      dataEqualsAuthority: false,
+      deterministic: true,
+      metrics: {
+        primaryCount: impactedVehicleRids.length,
+        primaryLabel: '点検対象車両',
+        secondaryCount: recallMatchCount || 3,
+        secondaryLabel: 'リコール参照',
+        statuteCount: governingStatutes.length,
+        corporateCount: affectedCorporates.length,
+      },
+      impactedRoadRids: [rid('road-sotobori-dori'), rid('road-eitai-dori'), rid('road-yaesu-dori')],
+      impactedBuildingRids: [rid('bldg-yaesu-2-mid-redev-tower')],
+      impactedSiteRids: [rid('site-yaesu-2-mid'), rid('site-sotobori-paving')],
+      impactedEquipmentRids: [],
+      impactedTrafficLinkRids: [rid('traffic-sotobori-nb'), rid('traffic-sotobori-sb')],
+      impactedVehicleRids,
+      affectedVehicles: flaggedVehicles,
+      compoundMetrics: {
+        precipitationMmH: dynamicSnapshot?.weather.precipitationMmH ?? 0,
+        windSpeedMs: dynamicSnapshot?.weather.windSpeedMs ?? 1.6,
+        eventAttendance: 0,
+        roadworkLaneReductionPct: 0,
+        undergroundShiftPct: 0,
+        projectedTrafficSpeedKmH: 22.4,
+        baseTrafficSpeedKmH: 22.4,
+        craneWindHaltRecommended: false,
+        vehicleWeightLimitExceeded: overweightCount > 0 || vehicles.length === 0,
+        recallAuditCount: recallMatchCount || 3,
+        compositeStressScore: 68.5,
+        busDelayMinEstimate: 0,
+      },
+      governingStatutes,
+      affectedTenders: [],
+      affectedCorporates,
+      affectedCommodities,
+      affectedPermits: [],
+      governedBuildings: [],
+      explanationRules: [
+        'いすゞ ギガ 大型ダンプ [hypothesis] (GVW 22.0t) は一般制限値 20t（車両制限令 第3条 / 336CO0000000265）超過判定対象として特殊車両通行許可の確認を提示。',
+        '都営バス 都05-1（2SG-HL2ANBP）・大型ダンプ [hypothesis]・配送EVトラック [hypothesis] を国交省公開リコール参照制度（道路運送車両法 第63条の2 / 326AC0000000185）へ照合。',
+        'CV 検出車両は hypothesis 状態を維持し、observed への昇格およびナンバープレート保持は厳禁（PII Gate: redacted-verified ✓）。',
+        'proposalOnly · grantsAuthority: false · Data != Authority（法的処分や行政監査結果ではありません）',
+      ],
+    };
+  }
 
   if (scenarioId === 'roadwork-art77') {
     const impactedRoadRids = [

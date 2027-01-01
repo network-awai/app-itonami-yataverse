@@ -11,11 +11,12 @@ let snapshotCacheHits = 0;
 let catalogBytesFetched = 0;
 let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
-type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown; realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown; semanticGraph?: unknown };
-const GEO_AND_PHASE3_TABLES = ['geo_airports', 'geo_routes', 'geo_domain_anchors', 'temporal_lineage_thinkers', 'temporal_lineage_links', 'temporal_world_twin_forecasts', 'temporal_geotime_tracks', 'realtime_events', 'realtime_stations', 'realtime_space_weather', 'realtime_links', 'domain_shard_entities', 'domain_shard_links', 'sub_earth_objects', 'sub_earth_links'];
-const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors|temporal_lineage_thinkers|temporal_lineage_links|temporal_world_twin_forecasts|temporal_geotime_tracks|realtime_events|realtime_stations|realtime_space_weather|realtime_links|domain_shard_entities|domain_shard_links|sub_earth_objects|sub_earth_links)\b/i;
+type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown; realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown; semanticGraph?: unknown; dynamicSnapshot?: unknown };
+const GEO_AND_PHASE3_TABLES = ['geo_airports', 'geo_routes', 'geo_domain_anchors', 'temporal_lineage_thinkers', 'temporal_lineage_links', 'temporal_world_twin_forecasts', 'temporal_geotime_tracks', 'realtime_events', 'realtime_stations', 'realtime_space_weather', 'realtime_links', 'domain_shard_entities', 'domain_shard_links', 'sub_earth_objects', 'sub_earth_links', 'jma_weather_observations', 'urban_events', 'pedestrian_mesh_flows', 'road_traffic_links', 'underground_passages', 'mobility_vehicles', 'vehicle_models', 'vehicle_recalls', 'mobility_links'];
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors|temporal_lineage_thinkers|temporal_lineage_links|temporal_world_twin_forecasts|temporal_geotime_tracks|realtime_events|realtime_stations|realtime_space_weather|realtime_links|domain_shard_entities|domain_shard_links|sub_earth_objects|sub_earth_links|jma_weather_observations|urban_events|pedestrian_mesh_flows|road_traffic_links|underground_passages|mobility_vehicles|vehicle_models|vehicle_recalls|mobility_links)\b/i;
 let lastPhase3Input: { realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown } = {};
 let lastSubEarthGraph: unknown = null;
+let lastDynamicSnapshot: unknown = null;
 async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown }): Promise<void> {
   if (!mounted || catalogLoaded) return;
   try {
@@ -39,11 +40,13 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         domainLinks: data.domainLinks,
       };
       if (data.semanticGraph !== undefined) lastSubEarthGraph = data.semanticGraph;
+      if (data.dynamicSnapshot !== undefined) lastDynamicSnapshot = data.dynamicSnapshot;
       const geo = openGeoDatasetSnapshot({
         realtimeSnapshot: lastPhase3Input.realtimeSnapshot as never,
         domainEntities: lastPhase3Input.domainEntities as never,
         domainLinks: lastPhase3Input.domainLinks as never,
         semanticGraph: lastSubEarthGraph as never,
+        dynamicSnapshot: lastDynamicSnapshot as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -63,6 +66,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         domainEntities: lastPhase3Input.domainEntities as never,
         domainLinks: lastPhase3Input.domainLinks as never,
         semanticGraph: lastSubEarthGraph as never,
+        dynamicSnapshot: lastDynamicSnapshot as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -72,17 +76,35 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
   }
   if (data.type === 'update-sub-earth-datasets') {
     try {
-      lastSubEarthGraph = data.semanticGraph ?? null;
+      if (data.semanticGraph !== undefined) lastSubEarthGraph = data.semanticGraph ?? null;
+      if (data.dynamicSnapshot !== undefined) lastDynamicSnapshot = data.dynamicSnapshot ?? null;
       const geo = openGeoDatasetSnapshot({
         realtimeSnapshot: lastPhase3Input.realtimeSnapshot as never,
         domainEntities: lastPhase3Input.domainEntities as never,
         domainLinks: lastPhase3Input.domainLinks as never,
         semanticGraph: lastSubEarthGraph as never,
+        dynamicSnapshot: lastDynamicSnapshot as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
       post({ type: 'sub-earth-updated', basisCid: geo.basisCid, bytesFetched: 0, serverSqlCalls: 0, tables: [...GEO_AND_PHASE3_TABLES] });
     } catch (e) { post({ type: 'error', code: 'update-sub-earth-failed', detail: String((e as Error)?.message || e), serverSqlCalls: 0 }); }
+    return;
+  }
+  if (data.type === 'update-dynamic-mobility-datasets') {
+    try {
+      lastDynamicSnapshot = data.dynamicSnapshot ?? null;
+      const geo = openGeoDatasetSnapshot({
+        realtimeSnapshot: lastPhase3Input.realtimeSnapshot as never,
+        domainEntities: lastPhase3Input.domainEntities as never,
+        domainLinks: lastPhase3Input.domainLinks as never,
+        semanticGraph: lastSubEarthGraph as never,
+        dynamicSnapshot: lastDynamicSnapshot as never,
+      });
+      mounted = geo as unknown as typeof mounted;
+      catalogLoaded = true;
+      post({ type: 'dynamic-mobility-updated', basisCid: geo.basisCid, bytesFetched: 0, serverSqlCalls: 0, tables: [...GEO_AND_PHASE3_TABLES] });
+    } catch (e) { post({ type: 'error', code: 'update-dynamic-mobility-failed', detail: String((e as Error)?.message || e), serverSqlCalls: 0 }); }
     return;
   }
   if (data.type === 'mount-snapshot') {

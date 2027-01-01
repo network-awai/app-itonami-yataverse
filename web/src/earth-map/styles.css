@@ -1176,6 +1176,137 @@
   max-height: calc(100% - 192px);
 }
 
+/* AWAI-5045: Phase 5B Seamless 14-Band, Dynamic Overlays, Weather Pill & Cross-Dissolve */
+.yv-earth-canvas {
+  transition: opacity 260ms ease;
+}
+
+.yv-handoff-dissolving {
+  opacity: 0.35;
+}
+
+.yv-seamless-readout-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.42rem;
+  border-radius: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.61rem;
+  font-weight: 700;
+  color: var(--yv-ink, #161614);
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  white-space: nowrap;
+}
+
+.yv-dynamic-overlay-bar {
+  position: absolute;
+  top: 50px;
+  left: 16px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.22rem;
+  max-width: calc(100vw - 420px);
+  overflow-x: auto;
+  padding: 0.2rem 0.34rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.96));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(22, 22, 20, 0.08);
+  white-space: nowrap;
+}
+
+.yv-weather-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  border: 1px solid #0891b2;
+  background: rgba(236, 254, 255, 0.95);
+  color: #164e63;
+  border-radius: 2px;
+  padding: 0.15rem 0.44rem;
+  font-family: system-ui, -apple-system, 'Hiragino Sans', ui-monospace, Menlo, sans-serif;
+  font-size: 0.63rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-weather-pill:hover {
+  background: #cffafe;
+}
+
+.yv-weather-fresh {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #15803d;
+  border: 1px solid #15803d;
+  background: rgba(21, 128, 61, 0.08);
+  border-radius: 2px;
+  padding: 0.02rem 0.24rem;
+}
+
+.yv-weather-fresh-fallback {
+  color: #b45309;
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.1);
+}
+
+.yv-overlay-toggle-btn {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-muted, #57534e);
+  font-family: system-ui, -apple-system, 'Hiragino Sans', ui-monospace, Menlo, sans-serif;
+  font-size: 0.63rem;
+  font-weight: 600;
+  padding: 0.15rem 0.4rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-overlay-toggle-btn:hover {
+  color: var(--yv-ink, #161614);
+  border-color: var(--yv-rule-strong, #161614);
+}
+
+.yv-overlay-toggle-btn-on {
+  background: var(--yv-rule-strong, #161614);
+  border-color: var(--yv-rule-strong, #161614);
+  color: var(--yv-paper, #f7f5f0);
+}
+
+.yv-sub-earth-legend-dynamic {
+  top: 88px;
+}
+
+.yv-street-pose-bar-dynamic {
+  top: 88px;
+}
+
+.yv-sub-earth-legend-street {
+  top: 124px;
+}
+
+.yv-sub-earth-vertex-panel-dynamic {
+  top: 88px;
+  max-height: calc(100% - 190px);
+}
+
+.yv-earth-sql-drawer-split {
+  left: 16px;
+  transform: none;
+  width: min(980px, calc(100vw - 428px));
+}
+
 .yv-hop-domain-group {
   margin-top: 0.28rem;
   padding-top: 0.26rem;

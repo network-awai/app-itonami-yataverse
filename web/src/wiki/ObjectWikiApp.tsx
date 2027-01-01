@@ -3,6 +3,7 @@ import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES } from '../../../ontology/catalog/
 import type { DomainCatalogEntry } from '../../../ontology/catalog/domain-catalog.mts';
 import { REALTIME_WIKI_FEATURED_ANCHORS } from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
 import { TOKYO_STATION_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
+import { SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
 import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
@@ -167,6 +168,25 @@ export function ObjectWikiApp() {
             window.history.replaceState(null, '', defaultTokyoPath);
             void loadCardFromPath(defaultTokyoPath);
           }
+        } else if (initialDomain === 'tokyo-dynamic-mobility') {
+          const initialRid = params.get('rid')?.trim() ?? '';
+          const ridMatch = initialRid
+            ? SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find((a) => a.semanticRid === initialRid)
+            : undefined;
+          const normalizedType = initialTypeRaw.replace(/^:(?:weather|flow|geo|mobility|legal|vehicle|event|traffic)\//, '') || '';
+          if (ridMatch) {
+            const targetPath = '/objects/tokyo-dynamic-mobility/' + encodeURIComponent(ridMatch.objectType) + '/' + encodeURIComponent(ridMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (normalizedType && initialId) {
+            const targetPath = '/objects/tokyo-dynamic-mobility/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(initialId);
+            const fallbackPath = '/objects/tokyo-dynamic-mobility/TransitVehicle/toei-bus-to05-hino-hev';
+            void loadCardFromPath(targetPath, fallbackPath, initialId);
+          } else {
+            const defaultMobPath = '/objects/tokyo-dynamic-mobility/TransitVehicle/toei-bus-to05-hino-hev';
+            window.history.replaceState(null, '', defaultMobPath);
+            void loadCardFromPath(defaultMobPath);
+          }
         } else if (domainEntry) {
           const first = domainEntry.objectTypes[0]!;
           const targetPath = '/objects/' + encodeURIComponent(domainEntry.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root');
@@ -219,6 +239,10 @@ export function ObjectWikiApp() {
   const openDomainRoot = (d: DomainCatalogEntry) => {
     if (d.domainId === 'tokyo-station-twin') {
       navigate('/objects/tokyo-station-twin/ConstructionSite/yaesu-2-mid-redev');
+      return;
+    }
+    if (d.domainId === 'tokyo-dynamic-mobility') {
+      navigate('/objects/tokyo-dynamic-mobility/TransitVehicle/toei-bus-to05-hino-hev');
       return;
     }
     const first = d.objectTypes[0]!;
@@ -436,6 +460,24 @@ export function ObjectWikiApp() {
                   })}
                 </div>
               ) : null}
+              {card.domainId === 'tokyo-dynamic-mobility' ? (
+                <div className="wiki-filter-row" data-testid="wiki-dynamic-mobility-anchors" style={{ margin: '0.5rem 0 0.8rem', flexWrap: 'wrap' }}>
+                  {SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.map((anchor) => {
+                    const href = '/objects/tokyo-dynamic-mobility/' + encodeURIComponent(anchor.objectType) + '/' + encodeURIComponent(anchor.primaryKey);
+                    const active = card.objectType === anchor.objectType && card.primaryKey === anchor.primaryKey;
+                    return (
+                      <button
+                        key={anchor.objectType + ':' + anchor.primaryKey}
+                        type="button"
+                        className={active ? 'wiki-chip wiki-chip-active' : 'wiki-chip'}
+                        onClick={() => navigate(href)}
+                      >
+                        {`${anchor.objectType}: ${anchor.primaryKey}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="wiki-article-grid">
                 <article>
                   <p className="wiki-lead">{card.summary}</p>
@@ -444,6 +486,15 @@ export function ObjectWikiApp() {
                     <a
                       className="wiki-btn-sumi"
                       href={(() => {
+                        if (card.domainId === 'tokyo-dynamic-mobility') {
+                          const anchor = SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find(
+                            (a) => a.objectType === card.objectType && a.primaryKey === card.primaryKey,
+                          );
+                          if (anchor) {
+                            return '/ontology/map?scale=L-2.5&focus=' + encodeURIComponent(anchor.semanticRid);
+                          }
+                          return '/ontology/map?scale=L-2.5';
+                        }
                         if (card.domainId === 'tokyo-station-twin') {
                           const anchor = TOKYO_STATION_WIKI_FEATURED_ANCHORS.find(
                             (a) => a.objectType === card.objectType && a.primaryKey === card.primaryKey,
