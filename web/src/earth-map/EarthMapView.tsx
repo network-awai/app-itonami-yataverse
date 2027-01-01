@@ -1341,11 +1341,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             });
           }
           setCameraCommandTarget({
-            longitude: res.pack.lon + 0.00052,
-            latitude: res.pack.lat - 0.00022,
-            zoom: activeScaleBand === 'L-3' ? 16.9 : 16.45,
-            pitch: 60,
-            bearing: -22,
+            longitude: res.pack.lon + 0.00058,
+            latitude: res.pack.lat + 0.00018,
+            zoom: activeScaleBand === 'L-3' ? 16.05 : 15.85,
+            pitch: 54,
+            bearing: -24,
             animate: true,
           });
           setCameraCommandNonce((n) => n + 1);
