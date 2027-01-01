@@ -161,19 +161,108 @@ async function main(): Promise<void> {
     writeJsonAtomic(outPath, JSON.stringify(analyses, null, 2) + '\n');
   };
   type MemberText = { memberPath: string; archiveId: string; memberSha256: string; text: string; byteSize: number };
-  const memberTexts = new Map<string, MemberText>();
+  // Bounded-memory email indexing: member texts are held only for the
+  // archive currently streaming. At each archive end their index entries
+  // are appended to an entries sidecar and the texts released, so peak
+  // memory stays bounded by the largest archive instead of growing with
+  // the whole corpus (the previous full-rebuild-per-archive OOM-killed the
+  // epoch5 recovery pod on the 4GiB node). The final index JSON is a
+  // streaming merge of the entries sidecar; lookup is a linear scan over
+  // entries, so cross-archive order does not matter.
   const memberTextsSidecar = emailIndexOut ? `${path.resolve(emailIndexOut)}.members.jsonl` : null;
-  if (memberTextsSidecar) {
-    for (const t of parseJsonLines(memberTextsSidecar, 'email-texts') as MemberText[]) {
-      if (t && typeof t.memberPath === 'string') memberTexts.set(t.memberPath, t);
+  const emailEntriesSidecar = emailIndexOut ? `${path.resolve(emailIndexOut)}.entries.jsonl` : null;
+  const forEachJsonLine = (file: string, cb: (v: any) => void): void => {
+    if (!fs.existsSync(file)) return;
+    const fd = fs.openSync(file, 'r');
+    try {
+      const decoder = new TextDecoder();
+      const chunk = Buffer.alloc(1024 * 1024);
+      let carry = '';
+      let pending: string | null = null;
+      const emit = (line: string, isLast: boolean): void => {
+        if (!line.trim()) return;
+        try {
+          cb(JSON.parse(line));
+        } catch {
+          if (!isLast) throw new Error(`leak-resume-sidecar-corrupt: ${file}`);
+        }
+      };
+      let n: number;
+      while ((n = fs.readSync(fd, chunk, 0, chunk.length, null)) > 0) {
+        carry += decoder.decode(chunk.subarray(0, n), { stream: true });
+        let idx: number;
+        while ((idx = carry.indexOf('\n')) >= 0) {
+          const line = carry.slice(0, idx);
+          carry = carry.slice(idx + 1);
+          if (pending !== null) emit(pending, false);
+          pending = line;
+        }
+      }
+      carry += decoder.decode();
+      if (carry.trim()) {
+        if (pending !== null) emit(pending, false);
+        emit(carry, true);
+      } else if (pending !== null) {
+        emit(pending, true);
+      }
+    } finally {
+      fs.closeSync(fd);
     }
+  };
+  const memberTexts = new Map<string, MemberText>();
+  const textSeen = new Set<string>();
+  const entriesDone = new Set<string>();
+  if (emailEntriesSidecar) {
+    forEachJsonLine(emailEntriesSidecar, (e) => {
+      if (e && typeof e.memberPath === 'string') entriesDone.add(e.memberPath);
+    });
+  }
+  if (memberTextsSidecar) {
+    forEachJsonLine(memberTextsSidecar, (t: MemberText) => {
+      if (!t || typeof t.memberPath !== 'string') return;
+      textSeen.add(t.memberPath);
+      if (!entriesDone.has(t.memberPath)) memberTexts.set(t.memberPath, t);
+    });
   }
   let emailIndexCount: number | undefined;
-  const writeEmailIndex = (): void => {
-    if (!emailIndexOut) return;
-    const index = buildEmailLookupIndex([...memberTexts.values()]);
-    writeJsonAtomic(path.resolve(emailIndexOut), JSON.stringify(index) + '\n');
-    emailIndexCount = index.length;
+  const flushEmailArchive = (): void => {
+    if (!emailIndexOut || !emailEntriesSidecar) {
+      memberTexts.clear();
+      return;
+    }
+    if (memberTexts.size > 0) {
+      const entries = buildEmailLookupIndex([...memberTexts.values()]);
+      if (entries.length) {
+        fs.appendFileSync(emailEntriesSidecar, entries.map((e) => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 });
+      }
+      for (const p of memberTexts.keys()) entriesDone.add(p);
+      memberTexts.clear();
+    }
+  };
+  const materializeEmailIndex = (): void => {
+    if (!emailIndexOut || !emailEntriesSidecar) return;
+    flushEmailArchive();
+    const out = path.resolve(emailIndexOut);
+    fs.mkdirSync(path.dirname(out), { recursive: true, mode: 0o700 });
+    const tmp = `${out}.tmp-${process.pid}-${Date.now()}`;
+    let batch = '';
+    let count = 0;
+    const flushBatch = (force = false): void => {
+      if (batch.length >= 1024 * 1024 || (force && batch.length > 0)) {
+        fs.appendFileSync(tmp, batch, { mode: 0o600 });
+        batch = '';
+      }
+    };
+    fs.writeFileSync(tmp, '[', { mode: 0o600 });
+    forEachJsonLine(emailEntriesSidecar, (e) => {
+      batch += (count === 0 ? '' : ',') + JSON.stringify(e) + '\n';
+      count++;
+      flushBatch();
+    });
+    flushBatch(true);
+    fs.appendFileSync(tmp, ']\n', { mode: 0o600 });
+    fs.renameSync(tmp, out);
+    emailIndexCount = count;
   };
   const coverage = await runResumableAnalysis({
     progress,
@@ -185,24 +274,29 @@ async function main(): Promise<void> {
         isDone,
         onMember: async (m) => {
           if (emailIndexOut && memberTextsSidecar) {
-            const { createHash } = await import('node:crypto');
-            const entry: MemberText = {
-              memberPath: `${archive.archiveId}::${m.memberPath}`,
-              archiveId: archive.archiveId,
-              memberSha256: createHash('sha256').update(m.bytes).digest('hex'),
-              text: new TextDecoder('utf-8', { fatal: false }).decode(m.bytes.subarray(0, sampleChars * 4)),
-              byteSize: m.sizeBytes,
-            };
-            const isNew = !memberTexts.has(entry.memberPath);
-            memberTexts.set(entry.memberPath, entry);
-            if (isNew) fs.appendFileSync(memberTextsSidecar, JSON.stringify(entry) + '\n', { mode: 0o600 });
+            const key = `${archive.archiveId}::${m.memberPath}`;
+            if (!entriesDone.has(key)) {
+              const { createHash } = await import('node:crypto');
+              const entry: MemberText = {
+                memberPath: key,
+                archiveId: archive.archiveId,
+                memberSha256: createHash('sha256').update(m.bytes).digest('hex'),
+                text: new TextDecoder('utf-8', { fatal: false }).decode(m.bytes.subarray(0, sampleChars * 4)),
+                byteSize: m.sizeBytes,
+              };
+              memberTexts.set(key, entry);
+              if (!textSeen.has(key)) {
+                textSeen.add(key);
+                fs.appendFileSync(memberTextsSidecar, JSON.stringify(entry) + '\n', { mode: 0o600 });
+              }
+            }
           }
           await onMember(m);
         },
       });
       // Per-archive materialization: a crash loses at most the sidecar tail.
       materializeAnalyses();
-      writeEmailIndex();
+      flushEmailArchive();
       return res;
     },
     analyze: (input) =>
@@ -216,7 +310,7 @@ async function main(): Promise<void> {
   });
   appendAnalysesSidecar();
   materializeAnalyses();
-  writeEmailIndex();
+  materializeEmailIndex();
   const counts = { ...coverageCounts(progress, analyses.length), ...(emailIndexCount !== undefined ? { emailIndexEntries: emailIndexCount } : {}) };
   const result = { ok: true, model: LEAK_RESUME_MODEL, outFile, progressFile, coverage: counts };
   process.stdout.write(asJson ? JSON.stringify(result, null, 2) + '\n' : `leak-resume archives=${counts.archivesComplete}/${counts.archivesTotal} members=${counts.membersDone} failed=${counts.membersFailed} analyses=${counts.analyses} bytes=${counts.bytesAnalyzed}/${counts.bytesTotal}\n`);
