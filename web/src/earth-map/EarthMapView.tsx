@@ -3884,7 +3884,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             e.target.value = '';
           }}
         >
-          <option value="">{'Inspect ' + GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].cityNameEn + ' BIM…'}</option>
+          <option value="">
+            {activeRegionId === GLOBAL_FALLBACK_REGION_ID
+              ? 'Inspect 195 Nations Bridge…'
+              : 'Inspect ' + GLOBAL_CITY_UI_DESCRIPTORS[activeRegionId].cityNameEn + ' BIM…'}
+          </option>
           {GLOBAL_FLAGSHIP_REGIONS.map((r) => (
             <optgroup key={r.regionId} label={GLOBAL_CITY_UI_DESCRIPTORS[r.regionId].globeAnchorLabel}>
               {r.buildingIds.map((bId) => (
@@ -5178,7 +5182,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       </div>
       <div className="yv-earth-whatif-row" style={{ marginTop: '0.2rem' }}>
         {(activeGlobalBuilding && isSubEarthScale
-          ? [...GLOBAL_BIM_SQL_PRESETS, ...BUILDING_BIM_SQL_PRESETS.slice(0, 1)]
+          ? GLOBAL_BIM_SQL_PRESETS
           : activeBimPack && isSubEarthScale
             ? [...BUILDING_BIM_SQL_PRESETS, ...GLOBAL_BIM_SQL_PRESETS.slice(2), ...DYNAMIC_MOBILITY_SQL_PRESETS]
             : isSubEarthScale
@@ -5870,6 +5874,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             activeGlobalBuilding={activeGlobalBuilding}
             fallbackCountryIso2={fallbackCountryIso2}
             fallbackNearestHubId={activeFallbackCountryEntry?.hubRegionId ?? 'fr-paris-ladefense'}
+            loadedFlagshipRegionCount={globalLoadedRegionIdsRef.current.size}
             bimStoreyFilter={bimStoreyFilter}
             bimShowMep={bimShowMep}
             onSelectRegion={(rId) => switchGlobalRegion(rId, { band: 'L-2' })}
