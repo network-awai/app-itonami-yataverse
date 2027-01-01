@@ -18,6 +18,10 @@ import {
   SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS,
   SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS,
 } from '../sub-earth/seamless-mobility-ontology.mts';
+import {
+  BUILDING_BIM_WIKI_ANCHOR_LINKS,
+  BUILDING_BIM_WIKI_FEATURED_ANCHORS,
+} from '../sub-earth/building-bim-lifecycle-ontology.mts';
 
 export const OBJECT_WIKI_SCHEMA = 'yataverse.ontology.object-wiki/v1' as const;
 export const WIKI_SEARCH_MAX_QUERY_CHARS = 120;
@@ -241,6 +245,15 @@ const SEEDED_OBJECTS: SeededObject[] = [
     status: a.status,
     properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
   })),
+  ...BUILDING_BIM_WIKI_FEATURED_ANCHORS.map((a): SeededObject => ({
+    domainId: 'tatemono-bim-fudosan',
+    objectType: a.objectType,
+    primaryKey: a.primaryKey,
+    title: a.title,
+    summary: a.summary,
+    status: a.status,
+    properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
+  })),
 ];
 
 function findSeeded(domain: string, objectType: string, pk: string): SeededObject | undefined {
@@ -328,6 +341,16 @@ function outboundFor(domain: string, objectType: string, pk: string): WikiLink[]
       }
     }
   }
+  if (domain === 'tatemono-bim-fudosan') {
+    for (const al of BUILDING_BIM_WIKI_ANCHOR_LINKS) {
+      if (al.fromType === objectType && al.fromPk === pk) {
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, al.toDomain, al.toType, al.toPk, al.toTitle, al.evidenceStatus),
+          crossDomain: al.crossDomain,
+        });
+      }
+    }
+  }
   const seen = new Set<string>();
   return links.filter((l) => {
     const key = l.linkType + '|' + l.targetHref;
@@ -386,14 +409,41 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
         });
       }
     }
+    for (const al of BUILDING_BIM_WIKI_ANCHOR_LINKS) {
+      if (al.toDomain === 'tokyo-station-twin' && al.toType === objectType && al.toPk === pk) {
+        const src = BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, 'tatemono-bim-fudosan', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus),
+          crossDomain: true,
+        });
+      }
+    }
     return links.sort((a, b) => a.targetHref.localeCompare(b.targetHref));
   }
   if (domain === 'tokyo-dynamic-mobility') {
-    return SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS
+    const links = SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS
       .filter((al) => al.toDomain === 'tokyo-dynamic-mobility' && al.toType === objectType && al.toPk === pk)
       .map((al) => {
         const src = SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
         return wikiLink(al.linkType, al.relationKind, 'tokyo-dynamic-mobility', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
+      });
+    for (const al of BUILDING_BIM_WIKI_ANCHOR_LINKS) {
+      if (al.toDomain === 'tokyo-dynamic-mobility' && al.toType === objectType && al.toPk === pk) {
+        const src = BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, 'tatemono-bim-fudosan', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus),
+          crossDomain: true,
+        });
+      }
+    }
+    return links.sort((a, b) => a.targetHref.localeCompare(b.targetHref));
+  }
+  if (domain === 'tatemono-bim-fudosan') {
+    return BUILDING_BIM_WIKI_ANCHOR_LINKS
+      .filter((al) => al.toDomain === 'tatemono-bim-fudosan' && al.toType === objectType && al.toPk === pk)
+      .map((al) => {
+        const src = BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        return wikiLink(al.linkType, al.relationKind, 'tatemono-bim-fudosan', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
       })
       .sort((a, b) => a.targetHref.localeCompare(b.targetHref));
   }
@@ -413,13 +463,25 @@ export function resolveWikiObject(domain: string, objectType: string, pk: string
   const dynamicMobilityTypeMatch = domain === 'tokyo-dynamic-mobility'
     ? /^:(?:weather|event|flow|geo|traffic|mobility|keshiki|vehicle|legal)\/(JmaObservation|PedestrianMeshDensity|UndergroundPassage|TransitVehicle|DetectedVehicleHypothesis|VehicleModel|RecallNotice|RoadLinkTelemetry|StatuteArticle)$/.exec(objectType)
     : null;
+  const buildingBimTypeMatch = domain === 'tatemono-bim-fudosan'
+    ? /^:(?:bim|setsubi|kenchiku|tochi|fudosan|kanri|hozen|tenant|keiyaku|hoken|risk|esg|legal)\/(Building|BuildingBim|EquipmentAsset|StatutoryInspection|BuildingContract|InsurancePolicy|BuildingInsurance|OwnershipValuation|TenantAnchor|StatuteArticle)$/.exec(objectType)
+    : null;
+  const normalizedBuildingBimType = buildingBimTypeMatch
+    ? (buildingBimTypeMatch[1] === 'Building'
+      ? 'BuildingBim'
+      : buildingBimTypeMatch[1] === 'InsurancePolicy'
+        ? 'BuildingInsurance'
+        : buildingBimTypeMatch[1]!)
+    : null;
   const normalizedObjectType = realtimeTypeMatch
     ? realtimeTypeMatch[1]!
     : subEarthTypeMatch
       ? subEarthTypeMatch[1]!
       : dynamicMobilityTypeMatch
         ? dynamicMobilityTypeMatch[1]!
-        : objectType;
+        : normalizedBuildingBimType
+          ? normalizedBuildingBimType
+          : objectType;
   if (!SEGMENT_RE.test(normalizedObjectType) || !SEGMENT_RE.test(pk)) return { ok: false, status: 400, error: 'invalid-object-segment', detail: 'objectType and primary key segments are invalid' };
   const entry = getDomainEntry(domain);
   if (!entry) return { ok: false, status: 404, error: 'unknown-domain', detail: 'unknown domain: ' + domain };

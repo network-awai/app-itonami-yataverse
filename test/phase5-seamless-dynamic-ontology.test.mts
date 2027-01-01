@@ -420,10 +420,10 @@ test('Worker routes: 8-tile manifest (strict L0..L4 -> 0), live JMA dynamic-snap
     assert.ok(laws.has('335AC0000000105'), 'Must reach 道路交通法');
   }
 
-  // 4. Catalog 24 + Wiki search/resolve + Home JSON route + CSP intact
-  assert.equal(DOMAIN_CATALOG.length, 24);
-  assert.equal(domainCatalogSummary().domainCount, 24);
-  assert.equal(domainCatalogSummary().knownShardCount, 1490);
+  // 4. Catalog 25 + Wiki search/resolve + Home JSON route + CSP intact
+  assert.equal(DOMAIN_CATALOG.length, 25);
+  assert.equal(domainCatalogSummary().domainCount, 25);
+  assert.equal(domainCatalogSummary().knownShardCount, 1494);
   const catEntry = getDomainEntry('tokyo-dynamic-mobility');
   assert.ok(catEntry);
   assert.equal(catEntry.shardCount, 5);
