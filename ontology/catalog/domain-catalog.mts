@@ -25,6 +25,7 @@ import { TOKKYO_SOURCE } from '../tokkyo/latest-manifest.generated.mts';
 import { REALTIME_SNAPSHOT_MANIFEST } from '../realtime/realtime-telemetry-ontology.mts';
 import { TOKYO_STATION_SUB_EARTH_MANIFEST } from '../sub-earth/tokyo-station-manifest.mts';
 import { SEAMLESS_MOBILITY_MANIFEST } from '../sub-earth/seamless-mobility-manifest.mts';
+import { BUILDING_BIM_LIFECYCLE_MANIFEST } from '../sub-earth/building-bim-lifecycle-manifest.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -903,6 +904,44 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.cid,
     defaultSqlPreset: 'SELECT rid, labelJa, epistemicStatus, vehicleClass FROM TransitVehicle ORDER BY rid LIMIT 20',
   },
+  {
+    domainId: 'tatemono-bim-fudosan',
+    rid: 'ri.ontology.yataverse.domain.tatemono-bim-fudosan',
+    displayName: 'Building BIM & 9-Domain Real-Estate Lifecycle (tatemono-bim-fudosan)',
+    displayNameJa: '建物 BIM・設備・不動産権利・契約・保険・法令ライフサイクル',
+    description: 'Tokyo Station 3-building pilot (Marunouchi Building, JP Tower / KITTE, GranTokyo North Tower) modeled across 9 building lifecycle domains: public-photo parametric BIM (observed PLATEAU envelope vs hypothesis slices with falsifiers), Brick/UNSPSC v26 MEP equipment, AEC supply chain, land price/PML/ownership rights (containsNaturalPersonPii=false), AM/PM/BM & statutory inspections, JSIC tenant anchors linked to k>=15 flow & underground corridors, 3-tier contract visibility (observed-public / hypothesis-public / E2EE metadata slots using kagitaba:// DEK ref, containsRawContractText=false), insurance/hazard/PML with excludesUninspectedEquipment checks, and ESG plus 19 live-verified e-Gov LawIds (AWAI-5108).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sub-earth/building-bim-lifecycle-manifest.mts',
+    observedAt: BUILDING_BIM_LIFECYCLE_MANIFEST.observedAt,
+    entityCount: BUILDING_BIM_LIFECYCLE_MANIFEST.indexBlock.entityCount + BUILDING_BIM_LIFECYCLE_MANIFEST.buildingPacks.reduce((acc, p) => acc + p.entityCount, 0),
+    shardCount: 1 + BUILDING_BIM_LIFECYCLE_MANIFEST.buildingPacks.length,
+    bytesStored: BUILDING_BIM_LIFECYCLE_MANIFEST.indexBlock.compressedBytes + BUILDING_BIM_LIFECYCLE_MANIFEST.buildingPacks.reduce((acc, p) => acc + p.compressedBytes, 0),
+    license: 'Public Official Metadata (MLIT PLATEAU / e-Gov Law / NTA JCN / UNSPSC v26 / Brick / IFC 4.3; commercialOk, piiExcluded=true)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('tatemono-bim-fudosan', 'BuildingBim', 'buildingId', 'nameJa', 'Public-photo reconstructed parametric BIM envelope and storey slices (:bim/Building).'), kotobaType: ':bim/Building' },
+      { ...ot('tatemono-bim-fudosan', 'EquipmentAsset', 'assetId', 'labelJa', 'MEP equipment linked to Brick Schema, UNSPSC v26, NTA manufacturer JCN, and LCC (:setsubi/EquipmentAsset).'), kotobaType: ':setsubi/EquipmentAsset' },
+      { ...ot('tatemono-bim-fudosan', 'StatutoryInspection', 'inspectionId', 'labelJa', 'Statutory inspection record under BSA Art. 12, Fire Service Act Art. 17-3-3, Electricity Business Act, Sanitation, Energy, and Fluorocarbon laws (:hozen/StatutoryInspection).'), kotobaType: ':hozen/StatutoryInspection' },
+      { ...ot('tatemono-bim-fudosan', 'OwnershipValuation', 'buildingId', 'ownerDisplayLabel', 'Corporate owner rights, public MLIT land price/rosenka benchmarks, and PML bands (:tochi/OwnershipValuation).'), kotobaType: ':tochi/OwnershipValuation' },
+      { ...ot('tatemono-bim-fudosan', 'TenantAnchor', 'tenantId', 'nameJa', 'Public corporate/commercial tenant anchor with JSIC sector bridged to k>=15 flow & underground corridors (:tenant/TenantAnchor).'), kotobaType: ':tenant/TenantAnchor' },
+      { ...ot('tatemono-bim-fudosan', 'BuildingContract', 'contractId', 'labelJa', '3-tier lease, construction, FM/POG, and DHC/PPA contract taxonomy with metadata-only E2EE slots (:keiyaku/BuildingContract).'), kotobaType: ':keiyaku/BuildingContract' },
+      { ...ot('tatemono-bim-fudosan', 'BuildingInsurance', 'policyId', 'labelJa', 'Fire/all-risk, earthquake PML, liability, machinery, CAR/EAR, BI, and cyber BEMS/OT insurance model (:hoken/InsurancePolicy).'), kotobaType: ':hoken/InsurancePolicy' },
+      { ...ot('tatemono-bim-fudosan', 'StatuteArticle', 'lawId', 'labelJa', 'Live-verified e-Gov Japanese building lifecycle statute metadata (:legal/StatuteArticle).'), kotobaType: ':legal/StatuteArticle' },
+    ],
+    linkTypes: [
+      { ...lt('bim-linked-to-tokyo-building', 'tatemono-bim-fudosan', 'BuildingBim', 'tokyo-station-twin', 'Building', 'extends-plateau-building', 'observed'), kotobaLinkType: ':bim/extends-plateau-building' },
+      { ...lt('bim-linked-to-mobility-flow', 'tatemono-bim-fudosan', 'TenantAnchor', 'tokyo-dynamic-mobility', 'PedestrianMeshDensity', 'served-by-flow-mesh', 'observed'), kotobaLinkType: ':tenant/served-by-flow-mesh' },
+      { ...lt('bim-stakeholder-in-corporate', 'tatemono-bim-fudosan', 'BuildingBim', 'corporate', 'CorporateEntity', 'owned-built-or-insured-by', 'schema-bridge'), kotobaLinkType: ':corp/stakeholder' },
+      { ...lt('bim-statute-in-legal', 'tatemono-bim-fudosan', 'StatuteArticle', 'legal', 'Statute', 'article-of', 'schema-bridge'), kotobaLinkType: ':legal/article-of' },
+      { ...lt('bim-located-in-geospatial', 'tatemono-bim-fudosan', 'BuildingBim', 'geospatial', 'GeoFeature', 'located-in', 'schema-bridge'), kotobaLinkType: ':geo/located-in' },
+      { ...lt('bim-aec-value-chain', 'tatemono-bim-fudosan', 'BuildingBim', 'value-chain', 'SupplyChainBenchmark', 'aec-lifecycle-chain', 'schema-bridge'), kotobaLinkType: ':vc/aec-chain' },
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-indexed',
+    queryabilityReason: '4 immutable 2-pin /ipfs/<cid> blocks (1 compact L-2 index <4 KiB gz + 3 lazy single-building packs) served via GET /ontology/v1/sub-earth/{buildings-index,building-bim/:buildingId,building-lifecycle/:buildingId} with zero DO migrations, piiExcluded=true, containsNaturalPersonPii=false, containsRawContractText=false, r2Used=false, and b2BackedOnly=true.',
+    basisCid: BUILDING_BIM_LIFECYCLE_MANIFEST.indexBlock.cid,
+    defaultSqlPreset: 'SELECT buildingId, nameJa, heightMeters, floorsAboveGround, completionYear FROM BuildingBim ORDER BY buildingId LIMIT 10',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -941,6 +980,12 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'mobility-statute-in-legal', fromDomain: 'tokyo-dynamic-mobility', fromType: 'StatuteArticle', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
   { apiName: 'mobility-recall-in-legal', fromDomain: 'tokyo-dynamic-mobility', fromType: 'RecallNotice', toDomain: 'legal', toType: 'Statute', relationKind: 'statutory-basis', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
   { apiName: 'mobility-weather-in-geospatial', fromDomain: 'tokyo-dynamic-mobility', fromType: 'JmaObservation', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'observes-location', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
+  { apiName: 'bim-linked-to-tokyo-building', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'tokyo-station-twin', toType: 'Building', relationKind: 'extends-plateau-building', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'bim-linked-to-mobility-flow', fromDomain: 'tatemono-bim-fudosan', fromType: 'TenantAnchor', toDomain: 'tokyo-dynamic-mobility', toType: 'PedestrianMeshDensity', relationKind: 'served-by-flow-mesh', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'bim-stakeholder-in-corporate', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'owned-built-or-insured-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'bim-statute-in-legal', fromDomain: 'tatemono-bim-fudosan', fromType: 'StatuteArticle', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'bim-located-in-geospatial', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'located-in', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
+  { apiName: 'bim-aec-value-chain', fromDomain: 'tatemono-bim-fudosan', fromType: 'BuildingBim', toDomain: 'value-chain', toType: 'SupplyChainBenchmark', relationKind: 'aec-lifecycle-chain', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/building-bim-lifecycle-ontology.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

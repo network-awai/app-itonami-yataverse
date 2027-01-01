@@ -102,6 +102,11 @@ import {
   isRealtimeTelemetryRoute,
 } from './realtime-telemetry.mts';
 import {
+  SUB_EARTH_BUILDINGS_INDEX_PATH,
+  SUB_EARTH_BUILDING_BIM_PATH,
+  SUB_EARTH_BUILDING_BIM_PREFIX,
+  SUB_EARTH_BUILDING_LIFECYCLE_PATH,
+  SUB_EARTH_BUILDING_LIFECYCLE_PREFIX,
   SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
   SUB_EARTH_OBJECT_PATH,
   SUB_EARTH_OBJECT_PREFIX,
@@ -1175,6 +1180,11 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === SUB_EARTH_DYNAMIC_SNAPSHOT_PATH
     || pathname === SUB_EARTH_OBJECT_PATH
     || pathname.startsWith(SUB_EARTH_OBJECT_PREFIX)
+    || pathname === SUB_EARTH_BUILDINGS_INDEX_PATH
+    || pathname === SUB_EARTH_BUILDING_BIM_PATH
+    || pathname.startsWith(SUB_EARTH_BUILDING_BIM_PREFIX)
+    || pathname === SUB_EARTH_BUILDING_LIFECYCLE_PATH
+    || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX)
     || pathname === COSMIC_FRAME_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
@@ -1306,6 +1316,9 @@ async function handleOntologyInner(request, url, storeCtx) {
             subEarthTilesManifest: SUB_EARTH_TILES_MANIFEST_PATH,
             subEarthDynamicSnapshot: SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
             subEarthObject: SUB_EARTH_OBJECT_PATH,
+            subEarthBuildingsIndex: SUB_EARTH_BUILDINGS_INDEX_PATH,
+            subEarthBuildingBim: SUB_EARTH_BUILDING_BIM_PATH,
+            subEarthBuildingLifecycle: SUB_EARTH_BUILDING_LIFECYCLE_PATH,
             cosmicFrame: '/ontology/v1/cosmic/frame',
             cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
             viewer: '/ontology/viewer',

@@ -34,6 +34,19 @@ import {
   type DynamicUrbanSnapshotPayload,
   type JmaTokyoWeatherObservation,
 } from '../../ontology/sub-earth/seamless-mobility-ontology.mts';
+import {
+  BUILDING_BIM_LIFECYCLE_MANIFEST,
+} from '../../ontology/sub-earth/building-bim-lifecycle-manifest.mts';
+import {
+  BUILDING_LIFECYCLE_GRAPH_SCHEMA,
+  evaluateBuildingCompoundWhatIf,
+  isValidPilotBuildingId,
+  planSingleBuildingLazyBimLoad,
+  traverseBuildingLifecycleGraph,
+  verifyBuildingBimBlockTwoPin,
+  type BuildingsIndexPayload,
+  type SingleBuildingBimPackPayload,
+} from '../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
 import { createCloudflareEdgeSegmentCache, type EdgeSegmentCache } from './b2-range.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 
@@ -41,6 +54,11 @@ export const SUB_EARTH_TILES_MANIFEST_PATH = '/ontology/v1/sub-earth/tiles-manif
 export const SUB_EARTH_DYNAMIC_SNAPSHOT_PATH = '/ontology/v1/sub-earth/dynamic-snapshot' as const;
 export const SUB_EARTH_OBJECT_PATH = '/ontology/v1/sub-earth/object' as const;
 export const SUB_EARTH_OBJECT_PREFIX = '/ontology/v1/sub-earth/object/' as const;
+export const SUB_EARTH_BUILDINGS_INDEX_PATH = '/ontology/v1/sub-earth/buildings-index' as const;
+export const SUB_EARTH_BUILDING_BIM_PATH = '/ontology/v1/sub-earth/building-bim' as const;
+export const SUB_EARTH_BUILDING_BIM_PREFIX = '/ontology/v1/sub-earth/building-bim/' as const;
+export const SUB_EARTH_BUILDING_LIFECYCLE_PATH = '/ontology/v1/sub-earth/building-lifecycle' as const;
+export const SUB_EARTH_BUILDING_LIFECYCLE_PREFIX = '/ontology/v1/sub-earth/building-lifecycle/' as const;
 export const SUB_EARTH_CACHE_CONTROL = 'public, max-age=300' as const;
 export const SUB_EARTH_DYNAMIC_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=600' as const;
 export const SUB_EARTH_DYNAMIC_EDGE_CACHE_TTL_SEC = 300 as const;
@@ -55,6 +73,7 @@ const JSON_HEADERS = {
 } as const;
 
 const RID_SEGMENT_RE = /^ri\.ontology\.yataverse\.sub-earth\.[a-z0-9][a-z0-9-]{0,95}$/;
+const BUILDING_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const GRAPH_CACHE_MAX_ENTRIES = 4;
 
 export interface SubEarthStoreCtx {
@@ -82,17 +101,26 @@ export interface SubEarthStoreCtx {
 
 const graphCache = new Map<string, SubEarthSemanticGraphPayload>();
 const dynamicSnapshotCache = new Map<string, DynamicUrbanSnapshotPayload>();
+const buildingsIndexCache = new Map<string, BuildingsIndexPayload>();
+const buildingPackCache = new Map<string, SingleBuildingBimPackPayload>();
 
 export function clearSubEarthGraphCache(): void {
   graphCache.clear();
   dynamicSnapshotCache.clear();
+  buildingsIndexCache.clear();
+  buildingPackCache.clear();
 }
 
 export function isSubEarthRoute(pathname: string): boolean {
   return pathname === SUB_EARTH_TILES_MANIFEST_PATH
     || pathname === SUB_EARTH_DYNAMIC_SNAPSHOT_PATH
     || pathname === SUB_EARTH_OBJECT_PATH
-    || pathname.startsWith(SUB_EARTH_OBJECT_PREFIX);
+    || pathname.startsWith(SUB_EARTH_OBJECT_PREFIX)
+    || pathname === SUB_EARTH_BUILDINGS_INDEX_PATH
+    || pathname === SUB_EARTH_BUILDING_BIM_PATH
+    || pathname.startsWith(SUB_EARTH_BUILDING_BIM_PREFIX)
+    || pathname === SUB_EARTH_BUILDING_LIFECYCLE_PATH
+    || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX);
 }
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -387,6 +415,151 @@ async function loadVerifiedDynamicSnapshot(
   return { ok: true, snapshot, cid: dsEntry.cid, url: dsEntry.url };
 }
 
+async function loadVerifiedBuildingsIndex(
+  storeCtx?: SubEarthStoreCtx,
+): Promise<
+  | { readonly ok: true; readonly index: BuildingsIndexPayload; readonly cid: string; readonly url: string }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const entry = BUILDING_BIM_LIFECYCLE_MANIFEST.indexBlock;
+  const denyRes = checkReadDeny([entry.cid], storeCtx);
+  if (denyRes) return { ok: false, response: denyRes };
+
+  if (!storeCtx?.hasStore || typeof storeCtx.readPublicBlock !== 'function') {
+    return { ok: false, response: failRes(503, 'store-not-configured') };
+  }
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${entry.cid}`;
+  const cached = buildingsIndexCache.get(cacheKey);
+  if (cached) {
+    buildingsIndexCache.delete(cacheKey);
+    buildingsIndexCache.set(cacheKey, cached);
+    return { ok: true, index: cached, cid: entry.cid, url: entry.url };
+  }
+
+  const blockRes = await storeCtx.readPublicBlock(entry.cid);
+  if (blockRes.denied && blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid, storeCtx.denyHeaders ?? {}) };
+  }
+  if (blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid) };
+  }
+  if (blockRes.absent || !blockRes.bytes) {
+    return { ok: false, response: failRes(502, 'buildings-index-block-missing', entry.cid) };
+  }
+
+  let parsed: BuildingsIndexPayload;
+  try {
+    const compressedBytes = blockRes.bytes;
+    const rawBytes = new Uint8Array(fflateGunzipSync(compressedBytes));
+    verifyBuildingBimBlockTwoPin(compressedBytes, rawBytes, entry, sha256Hex(compressedBytes), sha256Hex(rawBytes));
+    const candidate = JSON.parse(new TextDecoder().decode(rawBytes)) as BuildingsIndexPayload;
+    if (!candidate || !Array.isArray(candidate.buildings)) {
+      throw new Error('buildings-index-shape-invalid');
+    }
+    parsed = candidate;
+  } catch (err) {
+    return {
+      ok: false,
+      response: failRes(502, 'buildings-index-verification-failed', err instanceof Error ? err.message : String(err)),
+    };
+  }
+
+  while (buildingsIndexCache.size >= GRAPH_CACHE_MAX_ENTRIES) {
+    const oldestKey = buildingsIndexCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    buildingsIndexCache.delete(oldestKey);
+  }
+  buildingsIndexCache.set(cacheKey, parsed);
+  return { ok: true, index: parsed, cid: entry.cid, url: entry.url };
+}
+
+async function loadVerifiedBuildingPack(
+  buildingId: string,
+  storeCtx?: SubEarthStoreCtx,
+): Promise<
+  | { readonly ok: true; readonly pack: SingleBuildingBimPackPayload; readonly cid: string; readonly url: string; readonly compressedBytes: number }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const entry = BUILDING_BIM_LIFECYCLE_MANIFEST.buildingPacks.find((p) => p.buildingId === buildingId);
+  if (!entry) {
+    return { ok: false, response: failRes(404, 'unknown-building-id', 'no pilot building found for: ' + buildingId) };
+  }
+  const denyRes = checkReadDeny([entry.cid], storeCtx);
+  if (denyRes) return { ok: false, response: denyRes };
+
+  if (!storeCtx?.hasStore || typeof storeCtx.readPublicBlock !== 'function') {
+    return { ok: false, response: failRes(503, 'store-not-configured') };
+  }
+
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${entry.cid}`;
+  const cached = buildingPackCache.get(cacheKey);
+  if (cached) {
+    buildingPackCache.delete(cacheKey);
+    buildingPackCache.set(cacheKey, cached);
+    return { ok: true, pack: cached, cid: entry.cid, url: entry.url, compressedBytes: entry.compressedBytes };
+  }
+
+  const blockRes = await storeCtx.readPublicBlock(entry.cid);
+  if (blockRes.denied && blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid, storeCtx.denyHeaders ?? {}) };
+  }
+  if (blockRes.error) {
+    return { ok: false, response: failRes(blockRes.error[0], blockRes.error[1], entry.cid) };
+  }
+  if (blockRes.absent || !blockRes.bytes) {
+    return { ok: false, response: failRes(502, 'building-bim-pack-missing', entry.cid) };
+  }
+
+  let parsed: SingleBuildingBimPackPayload;
+  try {
+    const compressedBytes = blockRes.bytes;
+    const rawBytes = new Uint8Array(fflateGunzipSync(compressedBytes));
+    verifyBuildingBimBlockTwoPin(compressedBytes, rawBytes, entry, sha256Hex(compressedBytes), sha256Hex(rawBytes));
+    const candidate = JSON.parse(new TextDecoder().decode(rawBytes)) as SingleBuildingBimPackPayload;
+    if (!candidate || candidate.buildingId !== buildingId || !candidate.lifecycleGraph) {
+      throw new Error('building-bim-pack-shape-invalid');
+    }
+    parsed = candidate;
+  } catch (err) {
+    return {
+      ok: false,
+      response: failRes(502, 'building-bim-pack-verification-failed', err instanceof Error ? err.message : String(err)),
+    };
+  }
+
+  while (buildingPackCache.size >= GRAPH_CACHE_MAX_ENTRIES) {
+    const oldestKey = buildingPackCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    buildingPackCache.delete(oldestKey);
+  }
+  buildingPackCache.set(cacheKey, parsed);
+  return { ok: true, pack: parsed, cid: entry.cid, url: entry.url, compressedBytes: entry.compressedBytes };
+}
+
+function extractBuildingIdParam(pathname: string, basePath: string, prefix: string, url: URL): string | null | 'slash' {
+  if (pathname === basePath) return url.searchParams.get('buildingId');
+  if (pathname.startsWith(prefix)) {
+    const encoded = pathname.slice(prefix.length);
+    if (!encoded || encoded.includes('/')) return 'slash';
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return 'slash';
+    }
+  }
+  return null;
+}
+
+function parseLifecycleMaxHops(raw: string | null): number | 'invalid' {
+  if (raw === null || raw.trim() === '') return 8;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return 'invalid';
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < 1 || n > 8) return 'invalid';
+  return n;
+}
+
 function dynamicCacheKeyUrl(mode: 'live' | 'pinned'): string {
   return `https://sub-earth-cache.yataverse.internal/v1/dynamic-snapshot/${mode}/${SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.cid}`;
 }
@@ -576,6 +749,186 @@ export async function handleSubEarth(
         'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
         [HEADER_DYNAMIC_CACHE_STATUS]: 'miss',
       },
+    });
+  }
+
+  // 2b. GET|HEAD /ontology/v1/sub-earth/buildings-index (lightweight L-2 3-building index + /ipfs pointers)
+  if (pathname === SUB_EARTH_BUILDINGS_INDEX_PATH) {
+    const loaded = await loadVerifiedBuildingsIndex(storeCtx);
+    if (!loaded.ok) return loaded.response;
+    const body = JSON.stringify({
+      ok: true,
+      basisCid: loaded.cid,
+      basisUrl: loaded.url,
+      buildingCount: loaded.index.buildings.length,
+      scaleGatePlanL2: planSingleBuildingLazyBimLoad('L-2', null),
+      proposalOnly: true,
+      grantsAuthority: false,
+      ...loaded.index,
+    });
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+    });
+  }
+
+  // 2c. GET|HEAD /ontology/v1/sub-earth/building-bim/:buildingId (lazy single-building BIM + MEP + inspections)
+  if (pathname === SUB_EARTH_BUILDING_BIM_PATH || pathname.startsWith(SUB_EARTH_BUILDING_BIM_PREFIX)) {
+    const buildingId = extractBuildingIdParam(pathname, SUB_EARTH_BUILDING_BIM_PATH, SUB_EARTH_BUILDING_BIM_PREFIX, url);
+    if (buildingId === 'slash' || !buildingId || !BUILDING_SLUG_RE.test(buildingId)) {
+      return failRes(400, 'invalid-building-id', 'buildingId must be a valid lowercase slug');
+    }
+    if (!isValidPilotBuildingId(buildingId)) {
+      return failRes(404, 'unknown-building-id', 'no pilot building found for: ' + buildingId);
+    }
+    const loaded = await loadVerifiedBuildingPack(buildingId, storeCtx);
+    if (!loaded.ok) return loaded.response;
+    const p = loaded.pack;
+    const body = JSON.stringify({
+      ok: true,
+      schema: p.schema,
+      basisCid: loaded.cid,
+      basisUrl: loaded.url,
+      scaleGate: planSingleBuildingLazyBimLoad('L-3', buildingId, loaded.compressedBytes),
+      buildingId: p.buildingId,
+      buildingRid: p.buildingRid,
+      phase4BuildingRid: p.phase4BuildingRid,
+      plateauGmlId: p.plateauGmlId,
+      nameJa: p.nameJa,
+      nameEn: p.nameEn,
+      addressJa: p.addressJa,
+      lat: p.lat,
+      lon: p.lon,
+      footprint: p.footprint,
+      heightMeters: p.heightMeters,
+      plateauHeightMeters: p.plateauHeightMeters,
+      floorsAboveGround: p.floorsAboveGround,
+      floorsBelowGround: p.floorsBelowGround,
+      grossFloorAreaSqm: p.grossFloorAreaSqm,
+      completionYear: p.completionYear,
+      structureTypeJa: p.structureTypeJa,
+      usageClass: p.usageClass,
+      zoningCode: p.zoningCode,
+      dhcConnected: p.dhcConnected,
+      frontageRoadRid: p.frontageRoadRid,
+      observedAt: p.observedAt,
+      payloadRetentionMode: p.payloadRetentionMode,
+      commercialOk: p.commercialOk,
+      licenseVerified: p.licenseVerified,
+      piiExcluded: p.piiExcluded,
+      containsNaturalPersonPii: p.containsNaturalPersonPii,
+      containsRawContractText: p.containsRawContractText,
+      publicSummaryOnly: p.publicSummaryOnly,
+      r2Used: p.r2Used,
+      b2BackedOnly: p.b2BackedOnly,
+      proposalOnly: true,
+      grantsAuthority: false,
+      photoSources: p.photoSources,
+      bimStoreys: p.bimStoreys,
+      bimElements: p.bimElements,
+      photoHypothesisResilienceNotes: p.photoHypothesisResilienceNotes,
+      equipmentAssets: p.equipmentAssets,
+      statutoryInspections: p.statutoryInspections,
+    });
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
+    });
+  }
+
+  // 2d. GET|HEAD /ontology/v1/sub-earth/building-lifecycle/:buildingId (unified 8-hop 9-domain graph + compound risk summary)
+  if (pathname === SUB_EARTH_BUILDING_LIFECYCLE_PATH || pathname.startsWith(SUB_EARTH_BUILDING_LIFECYCLE_PREFIX)) {
+    const buildingId = extractBuildingIdParam(pathname, SUB_EARTH_BUILDING_LIFECYCLE_PATH, SUB_EARTH_BUILDING_LIFECYCLE_PREFIX, url);
+    if (buildingId === 'slash' || !buildingId || !BUILDING_SLUG_RE.test(buildingId)) {
+      return failRes(400, 'invalid-building-id', 'buildingId must be a valid lowercase slug');
+    }
+    const maxHops = parseLifecycleMaxHops(url.searchParams.get('maxHops'));
+    if (maxHops === 'invalid') {
+      return failRes(400, 'invalid-max-hops', 'maxHops must be an integer between 1 and 8');
+    }
+    if (!isValidPilotBuildingId(buildingId)) {
+      return failRes(404, 'unknown-building-id', 'no pilot building found for: ' + buildingId);
+    }
+    const loaded = await loadVerifiedBuildingPack(buildingId, storeCtx);
+    if (!loaded.ok) return loaded.response;
+    const p = loaded.pack;
+    const traversal = traverseBuildingLifecycleGraph(p.lifecycleGraph, p.buildingRid, maxHops);
+    if (!traversal) {
+      return failRes(502, 'building-lifecycle-root-missing', p.buildingRid);
+    }
+    const backupGenHours = p.equipmentAssets.find((e) => e.category === 'backup-generator')?.backupFuelHours ?? 48;
+    const compoundRiskSummary = {
+      proposalOnly: true as const,
+      grantsAuthority: false as const,
+      scenarios: {
+        floodSubstationBi: evaluateBuildingCompoundWhatIf({
+          scenario: 'flood-substation-bi',
+          buildingId: p.buildingId,
+          floodDepthMeters: 0.8,
+          backupGenHours,
+          affectedEquipment: p.equipmentAssets,
+          insurancePolicies: p.insurancePolicies,
+          contracts: p.contracts,
+        }),
+        elevatorRecallOverdueInspection: evaluateBuildingCompoundWhatIf({
+          scenario: 'elevator-recall-overdue-inspection',
+          buildingId: p.buildingId,
+          affectedEquipment: p.equipmentAssets,
+          insurancePolicies: p.insurancePolicies,
+          contracts: p.contracts,
+        }),
+        zebRetrofitValuation: evaluateBuildingCompoundWhatIf({
+          scenario: 'zeb-retrofit-valuation',
+          buildingId: p.buildingId,
+          affectedEquipment: p.equipmentAssets,
+          insurancePolicies: p.insurancePolicies,
+          contracts: p.contracts,
+          capexYen: 120_000_000,
+          expectedNoiDeltaPercent: 0.2,
+        }),
+      },
+    };
+    const body = JSON.stringify({
+      ok: true,
+      schema: BUILDING_LIFECYCLE_GRAPH_SCHEMA,
+      basisCid: loaded.cid,
+      basisUrl: loaded.url,
+      scaleGate: planSingleBuildingLazyBimLoad('L-4', buildingId, loaded.compressedBytes),
+      buildingId: p.buildingId,
+      buildingRid: p.buildingRid,
+      phase4BuildingRid: p.phase4BuildingRid,
+      nameJa: p.nameJa,
+      nameEn: p.nameEn,
+      addressJa: p.addressJa,
+      observedAt: p.observedAt,
+      payloadRetentionMode: p.payloadRetentionMode,
+      commercialOk: p.commercialOk,
+      licenseVerified: p.licenseVerified,
+      piiExcluded: p.piiExcluded,
+      containsNaturalPersonPii: p.containsNaturalPersonPii,
+      containsRawContractText: p.containsRawContractText,
+      publicSummaryOnly: p.publicSummaryOnly,
+      r2Used: p.r2Used,
+      b2BackedOnly: p.b2BackedOnly,
+      proposalOnly: true,
+      grantsAuthority: false,
+      domains: {
+        bimStructure: { photoSources: p.photoSources, storeys: p.bimStoreys, elements: p.bimElements, resilienceNotes: p.photoHypothesisResilienceNotes },
+        mepEquipment: p.equipmentAssets,
+        aecSupplyChain: p.aecSupplyChain,
+        landValuationRights: p.ownershipValuation,
+        propertyManagementMaintenance: { parties: p.propertyManagement, statutoryInspections: p.statutoryInspections },
+        tenantOccupancy: p.tenantAnchors,
+        contractsLeasesSla: p.contracts,
+        insuranceHazardPml: p.insurancePolicies,
+        esgStatutes: { certifications: p.esgCertifications, statutes: p.statutes },
+      },
+      traversal,
+      compoundRiskSummary,
+    });
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': SUB_EARTH_CACHE_CONTROL },
     });
   }
 
