@@ -23,9 +23,8 @@
 import crypto from 'node:crypto';
 import { CODEC_RAW, cidForDigest, parseCid, rawCid } from './cid.mts';
 import { regionFromEndpoint, sha256Hex, signV4 } from './sigv4.mts';
-import { isPrivateOrLoopbackHost, openB2PrivateSnapshot, type B2DecryptAdapterOptions, type B2PrivateSnapshotHandle } from './b2-decrypt-adapter.mts';
-
-export { isPrivateOrLoopbackHost };
+import { openB2PrivateSnapshot, type B2DecryptAdapterOptions, type B2PrivateSnapshotHandle } from './b2-decrypt-adapter.mts';
+import { isPrivateOrLoopbackHost } from './private-host.mts';
 import { loadB2GatewayOpts, type B2DirectOpts } from './torrent-peer-sync.mts';
 import { executeSql } from './ontology-sql.mts';
 import type { SqlArrowType } from './ontology-sql-types.mts';

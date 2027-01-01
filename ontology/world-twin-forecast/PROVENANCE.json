@@ -1,9 +1,9 @@
 {
   "id": "world-twin-forecast",
   "upstream": "ontology/world-twin-forecast/ontology.mts",
-  "sha256": "8b21188197974e9f6a6d97f8ce815651c44477c6a6da9885dfe7bf3874435d91",
+  "sha256": "e61620e709f3bc58e49d973166b9af04c9f67b6dcb9b4a50ee92db63a8bb4958",
   "files": {
-    "ontology.mts": "8b21188197974e9f6a6d97f8ce815651c44477c6a6da9885dfe7bf3874435d91",
+    "ontology.mts": "e61620e709f3bc58e49d973166b9af04c9f67b6dcb9b4a50ee92db63a8bb4958",
     "policy.mts": "0e9a2ebf68e327f0cf4a0be16fdf3670fe27f8bbdfb6aa452f99dc781d04055d"
   },
   "note": "Repository-owned append-only World Twin Forecast & Negative Feedback ontology (codex:AWAI-3961 / AWAI-4699 / item:1600). Data != Authority, VALIDATE_ONLY, fullTextBytesHeld=0, piiExcluded=true, r2Used=false. Regenerate with pnpm run osdk:all:world-twin-forecast.",
@@ -11,6 +11,6 @@
     "schema": "yataverse.action-criteria.v1",
     "actions": 4,
     "criteria": 30,
-    "sha256": "7362f0d0a3c978fd27f42042c413a2429004344f8df29adb4d36ea2aa21d16e1"
+    "sha256": "2ec0157df782a833f39734560f785c3951d0021b0e30b6010046ee5f3fe50ac9"
   }
 }

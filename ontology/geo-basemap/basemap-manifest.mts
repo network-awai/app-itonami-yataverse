@@ -3,6 +3,8 @@
 // with two-pin integrity verification (CIDv1 raw sha2-256 of gzip bytes + uncompressed length & SHA-256).
 // Zero external map APIs or third-party tile servers are permitted at runtime.
 
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
+
 export const YATAVERSE_BASEMAP_MANIFEST_SCHEMA = 'yataverse.geo.basemap-manifest/v1' as const;
 
 export type BasemapLayerId = 'ne_50m_admin_0_countries' | 'ne_10m_roads';
@@ -95,25 +97,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 export function validateBasemapManifest(manifest: unknown): YataverseBasemapManifest {

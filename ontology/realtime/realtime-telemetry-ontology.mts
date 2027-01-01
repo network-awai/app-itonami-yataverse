@@ -3,6 +3,7 @@
 // Zero node:* imports, zero DOM globals, Node 22/24/26 strip-types compatible.
 // Complies with live-external-egress-standing (commercial-ok-body, B2-backed only, r2Used=false).
 import { computeGmstDegrees, epochMsToJulianDate } from '../cosmic-frame/cosmic-ephemeris.mts';
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
 
 export const REALTIME_TELEMETRY_SCHEMA = 'yataverse.realtime-telemetry-snapshot/v1' as const;
 export const REALTIME_MANIFEST_SCHEMA = 'yataverse.realtime-telemetry-manifest/v1' as const;
@@ -146,39 +147,6 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 // ── SSRF Allowlist Validator (fail-closed) ──
 
-function isIpLiteralOrInternalHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  if (
-    h.length === 0
-    || h === 'localhost'
-    || h.endsWith('.localhost')
-    || h.endsWith('.local')
-    || h.endsWith('.internal')
-    || h === '0.0.0.0'
-    || h === '::1'
-    || h === '[::1]'
-    || h.startsWith('[')
-    || h.includes(':')
-    || h === '169.254.169.254'
-  ) {
-    return true;
-  }
-  if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/.test(h)) return true;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return true;
-  if (
-    /^127\./.test(h)
-    || /^10\./.test(h)
-    || /^192\.168\./.test(h)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-    || /^169\.254\./.test(h)
-    || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)
-    || /^0\./.test(h)
-  ) {
-    return true;
-  }
-  return false;
-}
-
 export function assertAllowlistedRealtimeUrl(rawUrl: string): URL {
   if (typeof rawUrl !== 'string' || rawUrl.trim() !== rawUrl || rawUrl.length === 0) {
     throw new Error('realtime-url-rejected: url must be a trimmed non-empty string');
@@ -202,7 +170,7 @@ export function assertAllowlistedRealtimeUrl(rawUrl: string): URL {
     throw new Error('realtime-url-rejected: non-443 port forbidden');
   }
   const host = parsed.hostname.toLowerCase();
-  if (host.endsWith('.') || isIpLiteralOrInternalHost(host)) {
+  if (host.endsWith('.') || isPrivateOrLoopbackHost(host)) {
     throw new Error('realtime-url-rejected: private, loopback, metadata, or IP-literal host forbidden (' + host + ')');
   }
   if (!REALTIME_ALLOWED_HOST_SET.has(host)) {

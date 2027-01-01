@@ -20,7 +20,6 @@ import {
   createMailRelayR2SourceReader,
   createMemoryB2PrivatePackStore,
   ingestSealedMailToPrivateSnapshotV2,
-  isPrivateOrLoopbackHost,
   openB2MailPrivateSnapshot,
   validateB2TargetEndpoint,
   validateHozonAttachmentArtifact,
@@ -30,6 +29,7 @@ import {
   type SealedMailPartEnvelope,
   type SealedMailSourceRecord,
 } from '../src/mail-snapshot-bridge.mts';
+import { isPrivateOrLoopbackHost } from '../src/private-host.mts';
 
 // ── Byte-Compatible X25519 + HKDF-SHA256 + AES-256-GCM Seal Helper ───────────
 // Mirrors cloud-itonami/app-itonami-mail-relay inbound-worker/src/seal.ts.

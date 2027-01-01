@@ -19,6 +19,7 @@ import {
   type SubEarthSemanticGraphPayload,
   type SubEarthTileManifestEntry,
 } from './tokyo-station-ontology.mts';
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
 
 export const SEAMLESS_BRIDGE_MANIFEST_SCHEMA = 'yataverse.sub-earth-seamless-bridge-manifest/v1' as const;
 export const DYNAMIC_URBAN_SNAPSHOT_SCHEMA = 'yataverse.sub-earth-dynamic-urban-snapshot/v1' as const;
@@ -535,34 +536,6 @@ function extractJmaPairValue(pair: unknown): number | null {
   return asFiniteNumber(pair[0]);
 }
 
-function isIpLiteralOrInternalHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  if (
-    h.length === 0
-    || h === 'localhost'
-    || h.endsWith('.localhost')
-    || h.endsWith('.local')
-    || h.endsWith('.internal')
-    || h === '0.0.0.0'
-    || h === '::1'
-    || h === '[::1]'
-    || h.startsWith('[')
-    || h.includes(':')
-    || h === '169.254.169.254'
-  ) {
-    return true;
-  }
-  if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/.test(h)) return true;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return true;
-  return /^127\./.test(h)
-    || /^10\./.test(h)
-    || /^192\.168\./.test(h)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-    || /^169\.254\./.test(h)
-    || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)
-    || /^0\./.test(h);
-}
-
 /**
  * Strict SSRF allowlist validator for Japan Meteorological Agency (JMA) public bosai JSON.
  * HTTPS-only, host === www.jma.go.jp, zero credentials, zero IP literals or non-443 ports.
@@ -590,7 +563,7 @@ export function assertAllowlistedJmaUrl(rawUrl: string): URL {
     throw new Error('jma-url-rejected: non-443 port forbidden');
   }
   const host = parsed.hostname.toLowerCase();
-  if (host.endsWith('.') || isIpLiteralOrInternalHost(host)) {
+  if (host.endsWith('.') || isPrivateOrLoopbackHost(host)) {
     throw new Error('jma-url-rejected: private, loopback, metadata, or IP-literal host forbidden');
   }
   if (host !== 'www.jma.go.jp') {

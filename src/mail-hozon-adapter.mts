@@ -42,7 +42,6 @@ import {
   createMailRelayR2SourceReader,
   createMemoryB2PrivatePackStore,
   ingestSealedMailToPrivateSnapshotV2,
-  isPrivateOrLoopbackHost,
   openB2MailPrivateSnapshot,
   validateHozonAttachmentArtifact,
   validateSealedMailSourceRecord,
@@ -62,6 +61,7 @@ import {
   type ValidatedHozonArtifact,
   type ValidatedSealedMailRecord,
 } from './mail-snapshot-bridge.mts';
+import { isPrivateOrLoopbackHost } from './private-host.mts';
 
 export const MAIL_HOZON_SYNC_PLAN_SCHEMA = 'yataverse.mail-hozon-sync-plan/v1' as const;
 export const MAIL_HOZON_SYNC_RECEIPT_SCHEMA = 'yataverse.mail-hozon-sync-receipt/v1' as const;

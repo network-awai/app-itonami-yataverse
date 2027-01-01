@@ -60,6 +60,19 @@
           "run": "node --test test/perf-yataverse-sql.test.mts test/gj-yataverse-b2-range.test.mts"
         }
       ]
+    },
+    {
+      "id": "private-host",
+      "tier": "pr",
+      "install": [
+        "pnpm install --frozen-lockfile"
+      ],
+      "steps": [
+        {
+          "id": "private-host-test",
+          "run": "node --test test/private-host.test.mts"
+        }
+      ]
     }
   ]
 }
