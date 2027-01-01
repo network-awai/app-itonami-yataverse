@@ -5,8 +5,10 @@ import { REALTIME_WIKI_FEATURED_ANCHORS } from '../../../ontology/realtime/realt
 import { TOKYO_STATION_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
 import { SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
 import { BUILDING_BIM_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
+import { GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/global-building-twin-ontology.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
 import { resolveWikiBuildingDeepLink } from '../earth-map/building-bim-loader.mts';
+import { resolveGlobalWikiDeepLink } from '../earth-map/global-region-loader.mts';
 import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
 type CatalogResponse = { ok: boolean; domains?: DomainCatalogEntry[] };
@@ -216,6 +218,33 @@ export function ObjectWikiApp() {
             window.history.replaceState(null, '', defaultBimPath);
             void loadCardFromPath(defaultBimPath);
           }
+        } else if (initialDomain === 'sekai-tatemono-bim') {
+          const initialRid = params.get('rid')?.trim() ?? '';
+          const initialBuilding = params.get('building')?.trim() ?? '';
+          const ridMatch = initialRid
+            ? GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.find((a) => a.semanticRid === initialRid)
+            : undefined;
+          const bldgMatch = initialBuilding
+            ? GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.find((a) => a.primaryKey === initialBuilding + '-bim' || a.primaryKey === initialBuilding)
+            : undefined;
+          const normalizedType = initialTypeRaw.replace(/^:(?:sekai-bim|weather)\//, '') || '';
+          if (ridMatch) {
+            const targetPath = '/objects/sekai-tatemono-bim/' + encodeURIComponent(ridMatch.objectType) + '/' + encodeURIComponent(ridMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (bldgMatch) {
+            const targetPath = '/objects/sekai-tatemono-bim/' + encodeURIComponent(bldgMatch.objectType) + '/' + encodeURIComponent(bldgMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (normalizedType && initialId) {
+            const targetPath = '/objects/sekai-tatemono-bim/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(initialId);
+            const fallbackPath = '/objects/sekai-tatemono-bim/GlobalBuildingBim/one-world-trade-center-bim';
+            void loadCardFromPath(targetPath, fallbackPath, initialId);
+          } else {
+            const defaultGlobalPath = '/objects/sekai-tatemono-bim/GlobalBuildingBim/one-world-trade-center-bim';
+            window.history.replaceState(null, '', defaultGlobalPath);
+            void loadCardFromPath(defaultGlobalPath);
+          }
         } else if (domainEntry) {
           const first = domainEntry.objectTypes[0]!;
           const targetPath = '/objects/' + encodeURIComponent(domainEntry.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root');
@@ -276,6 +305,10 @@ export function ObjectWikiApp() {
     }
     if (d.domainId === 'tatemono-bim-fudosan') {
       navigate('/objects/tatemono-bim-fudosan/BuildingBim/marunouchi-building-bim');
+      return;
+    }
+    if (d.domainId === 'sekai-tatemono-bim') {
+      navigate('/objects/sekai-tatemono-bim/GlobalBuildingBim/one-world-trade-center-bim');
       return;
     }
     const first = d.objectTypes[0]!;
@@ -529,6 +562,24 @@ export function ObjectWikiApp() {
                   })}
                 </div>
               ) : null}
+              {card.domainId === 'sekai-tatemono-bim' ? (
+                <div className="wiki-filter-row" data-testid="wiki-global-building-bim-anchors" style={{ margin: '0.5rem 0 0.8rem', flexWrap: 'wrap' }}>
+                  {GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.map((anchor) => {
+                    const href = '/objects/sekai-tatemono-bim/' + encodeURIComponent(anchor.objectType) + '/' + encodeURIComponent(anchor.primaryKey);
+                    const active = card.objectType === anchor.objectType && card.primaryKey === anchor.primaryKey;
+                    return (
+                      <button
+                        key={anchor.objectType + ':' + anchor.primaryKey}
+                        type="button"
+                        className={active ? 'wiki-chip wiki-chip-active' : 'wiki-chip'}
+                        onClick={() => navigate(href)}
+                      >
+                        {`${anchor.objectType}: ${anchor.primaryKey}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="wiki-article-grid">
                 <article>
                   <p className="wiki-lead">{card.summary}</p>
@@ -537,6 +588,9 @@ export function ObjectWikiApp() {
                     <a
                       className="wiki-btn-sumi"
                       href={(() => {
+                        if (card.domainId === 'sekai-tatemono-bim') {
+                          return resolveGlobalWikiDeepLink(card.primaryKey);
+                        }
                         if (card.domainId === 'tatemono-bim-fudosan') {
                           return resolveWikiBuildingDeepLink(card.primaryKey);
                         }

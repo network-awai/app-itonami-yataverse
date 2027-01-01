@@ -1081,7 +1081,7 @@
 
 .yv-sub-earth-legend {
   position: absolute;
-  top: 50px;
+  top: 84px;
   left: 16px;
   z-index: 11;
   display: flex;
@@ -1202,14 +1202,14 @@
 
 .yv-dynamic-overlay-bar {
   position: absolute;
-  top: 50px;
+  top: 84px;
   left: 16px;
   z-index: 18;
   display: inline-flex;
   align-items: center;
   flex-wrap: nowrap;
   gap: 0.22rem;
-  max-width: calc(100vw - 420px);
+  max-width: calc(100vw - 436px);
   overflow-x: auto;
   padding: 0.2rem 0.34rem;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.96));
@@ -1219,6 +1219,123 @@
   -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 4px 14px rgba(22, 22, 20, 0.08);
   white-space: nowrap;
+}
+
+/* AWAI-5134: Phase 7B Global City Switcher Bar (cleanly stacked above weather pill, zero overlap) */
+.yv-global-city-bar {
+  position: absolute;
+  top: 48px;
+  left: 16px;
+  z-index: 19;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.2rem;
+  max-width: calc(100vw - 436px);
+  overflow-x: auto;
+  padding: 0.18rem 0.32rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(22, 22, 20, 0.1);
+  white-space: nowrap;
+}
+
+.yv-global-city-btn {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  font-family: ui-monospace, SFMono-Regular, Menlo, sans-serif;
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding: 0.14rem 0.42rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-global-city-btn:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-global-city-btn-active {
+  background: var(--yv-rule-strong, #161614);
+  border-color: var(--yv-rule-strong, #161614);
+  color: var(--yv-paper, #f7f5f0);
+}
+
+.yv-global-city-btn-fallback {
+  border-color: #0e7490;
+  color: #0e7490;
+}
+
+.yv-global-city-btn-fallback.yv-global-city-btn-active {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #f7f5f0;
+}
+
+.yv-bim-lei-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #1e40af;
+  background: rgba(29, 78, 216, 0.09);
+  border: 1px solid #1d4ed8;
+  border-radius: 2px;
+  padding: 0.05rem 0.28rem;
+  white-space: nowrap;
+}
+
+.yv-bridge-195-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.35rem 0 0.4rem;
+  padding: 0.28rem 0.46rem;
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 2px;
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+}
+
+.yv-bridge-195-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  max-height: 224px;
+  overflow-y: auto;
+  margin-top: 0.28rem;
+}
+
+.yv-bridge-country-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.22rem 0.38rem;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  font-size: 0.62rem;
+  cursor: pointer;
+}
+
+.yv-bridge-country-row:hover {
+  border-color: var(--yv-shu, #b93815);
+}
+
+.yv-bridge-country-row-active {
+  border-color: #0e7490;
+  background: rgba(236, 254, 255, 0.92);
 }
 
 .yv-weather-pill {
@@ -1285,26 +1402,26 @@
 }
 
 .yv-sub-earth-legend-dynamic {
-  top: 88px;
+  top: 120px;
 }
 
 .yv-street-pose-bar-dynamic {
-  top: 88px;
+  top: 120px;
 }
 
 .yv-sub-earth-legend-street {
-  top: 124px;
+  top: 156px;
 }
 
 .yv-sub-earth-vertex-panel-dynamic {
-  top: 88px;
-  max-height: calc(100% - 190px);
+  top: 120px;
+  max-height: calc(100% - 224px);
 }
 
 .yv-earth-sql-drawer-split {
   left: 16px;
   transform: none;
-  width: min(980px, calc(100vw - 428px));
+  width: min(980px, calc(100vw - 444px));
 }
 
 .yv-hop-domain-group {
@@ -1347,10 +1464,10 @@
   line-height: 1.4;
 }
 
-/* AWAI-5109: Phase 6B Single-Building 3D Storey BIM Control Bar & 9-Domain Lifecycle Drawer */
+/* AWAI-5109 + AWAI-5134: Phase 6B/7B Single-Building 3D Storey BIM Control Bar & 9-Domain Lifecycle Drawer */
 .yv-bim-control-bar {
   position: absolute;
-  top: 88px;
+  top: 120px;
   left: 16px;
   z-index: 19;
   display: flex;
@@ -1427,13 +1544,13 @@
 }
 
 .yv-sub-earth-legend-bim {
-  top: 158px;
+  top: 190px;
 }
 
 .yv-sub-earth-vertex-panel-bim {
-  top: 158px;
+  top: 190px;
   width: min(416px, calc(100vw - 448px));
-  max-height: calc(100% - 262px);
+  max-height: calc(100% - 294px);
 }
 
 .yv-bim-drawer {

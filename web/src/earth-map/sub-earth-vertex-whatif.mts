@@ -21,6 +21,15 @@ import {
   type BuildingStoreySlice,
   type SingleBuildingBimPackPayload,
 } from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
+import {
+  evaluateGlobalCompoundWhatIf,
+  type GlobalBuildingRecord,
+  type GlobalBuildingStatuteEntry,
+  type GlobalCompoundWhatIfResult,
+  type GlobalCorporateIdentifierRef,
+  type GlobalRegionOrFallbackId,
+} from '../../../ontology/sub-earth/global-building-twin-ontology.mts';
+import { GLOBAL_CITY_UI_DESCRIPTORS } from './global-region-loader.mts';
 import type { DynamicSnapshotApiResponse } from './dynamic-mobility-loader.mts';
 import type { L2PlateauBuilding, L3StreetObject } from './sub-earth-loader.mts';
 
@@ -32,11 +41,16 @@ export type SubEarthVertexScenarioId =
   | 'weight-recall-audit'
   | 'building-flood-substation-bi'
   | 'building-elevator-recall-art12'
-  | 'building-zeb-retrofit-valuation';
+  | 'building-zeb-retrofit-valuation'
+  | 'hurricane-coastal-surge-bi'
+  | 'carbon-mandate-ll97-epbd'
+  | 'elevator-recall-statutory-audit';
 
 export interface BuildingVertexDetails {
   readonly buildingId: string;
   readonly buildingNameJa: string;
+  readonly regionId?: GlobalRegionOrFallbackId;
+  readonly jurisdiction?: string;
   readonly riskLevel: 'low' | 'elevated' | 'critical';
   readonly highlightedStoreyTiers: readonly BuildingStoreySlice['tierKind'][];
   readonly highlightedEquipmentCategories: readonly BuildingEquipmentAsset['category'][];
@@ -44,11 +58,13 @@ export interface BuildingVertexDetails {
   readonly insuranceExclusionWarnings: readonly string[];
   readonly impactedContractIds: readonly string[];
   readonly triggeredStatuteLawIds: readonly string[];
-  readonly coreResult: BuildingCompoundWhatIfResult;
+  readonly coreResult?: BuildingCompoundWhatIfResult;
+  readonly globalCoreResult?: GlobalCompoundWhatIfResult;
   readonly floodDepthMeters?: number;
   readonly backupGenHours?: number;
   readonly forceMajeureClauseCount?: number;
   readonly capexYen?: number;
+  readonly capexFormatted?: string;
   readonly scope2ReductionPct?: number;
   readonly landPriceYenPerSqm?: number;
   readonly rosenkaYenPerSqm?: number;
@@ -131,6 +147,8 @@ export interface EvaluateSubEarthVertexInput {
   readonly dynamicSnapshot?: DynamicUrbanSnapshotPayload | DynamicSnapshotApiResponse | null;
   readonly compoundParams?: CompoundScenarioParams;
   readonly buildingBimPack?: SingleBuildingBimPackPayload | null;
+  readonly globalBuildingRecord?: GlobalBuildingRecord | null;
+  readonly activeRegionId?: GlobalRegionOrFallbackId;
   readonly buildingParams?: {
     readonly floodDepthMeters?: number;
     readonly capexYen?: number;
@@ -141,7 +159,16 @@ export interface EvaluateSubEarthVertexInput {
 export function isBuildingVertexScenario(id: SubEarthVertexScenarioId | null | undefined): boolean {
   return id === 'building-flood-substation-bi'
     || id === 'building-elevator-recall-art12'
-    || id === 'building-zeb-retrofit-valuation';
+    || id === 'building-zeb-retrofit-valuation'
+    || id === 'hurricane-coastal-surge-bi'
+    || id === 'carbon-mandate-ll97-epbd'
+    || id === 'elevator-recall-statutory-audit';
+}
+
+export function isGlobalVertexScenario(id: SubEarthVertexScenarioId | null | undefined): boolean {
+  return id === 'hurricane-coastal-surge-bi'
+    || id === 'carbon-mandate-ll97-epbd'
+    || id === 'elevator-recall-statutory-audit';
 }
 
 const RID_PREFIX = 'ri.ontology.yataverse.sub-earth.';
@@ -178,6 +205,9 @@ function normalizeSubEarthVertexToken(raw: string | null | undefined): SubEarthV
   if (tok === 'building-flood-substation-bi' || tok === 'flood-substation' || tok === 'flood-bi') return 'building-flood-substation-bi';
   if (tok === 'building-elevator-recall-art12' || tok === 'elevator-recall' || tok === 'art12-recall') return 'building-elevator-recall-art12';
   if (tok === 'building-zeb-retrofit-valuation' || tok === 'zeb-retrofit' || tok === 'zeb-noi') return 'building-zeb-retrofit-valuation';
+  if (tok === 'hurricane-coastal-surge-bi' || tok === 'hurricane-surge' || tok === 'coastal-surge') return 'hurricane-coastal-surge-bi';
+  if (tok === 'carbon-mandate-ll97-epbd' || tok === 'carbon-mandate' || tok === 'll97' || tok === 'epbd') return 'carbon-mandate-ll97-epbd';
+  if (tok === 'elevator-recall-statutory-audit' || tok === 'statutory-audit' || tok === 'lift-audit') return 'elevator-recall-statutory-audit';
   return null;
 }
 
@@ -283,12 +313,352 @@ function makeCorporateNodeFromPack(labelJa: string, jcn: string | undefined, rol
   };
 }
 
+function makeGlobalStatuteNode(st: GlobalBuildingStatuteEntry): DynamicMobilityGraphNode {
+  return {
+    rid: rid('global-statute-' + st.statuteId.toLowerCase().replace(/[^a-z0-9-]/g, '-')),
+    domain: 'legal-statute',
+    kotobaType: ':legal/StatuteArticle',
+    labelJa: `${st.statuteId} · ${st.title}`,
+    labelEn: st.title,
+    summary: `${st.authority} (${st.relevantProvisions})`,
+    lawId: st.statuteId,
+    articleRef: st.relevantProvisions,
+    epistemicStatus: 'observed',
+    piiExcluded: true,
+    sourceRef: st.sourceUrl,
+    license: 'Public Official Statute Metadata (commercialOk)',
+  };
+}
+
+function makeGlobalCorpNode(org: GlobalCorporateIdentifierRef, role: string): DynamicMobilityGraphNode {
+  return {
+    rid: rid('global-corp-' + org.lei.toLowerCase()),
+    domain: 'corporate',
+    kotobaType: ':corp/CorporateEntity',
+    labelJa: org.legalName,
+    labelEn: role,
+    summary: `${role} · GLEIF LEI ${org.lei}`,
+    corporateNumber: `LEI ${org.lei}`,
+    epistemicStatus: 'observed',
+    piiExcluded: true,
+    sourceRef: 'gleif-iso-17442',
+    license: 'GLEIF LEI Public Registry (CC0)',
+  };
+}
+
+const GLOBAL_CARBON_CAPEX_BY_REGION: Readonly<Record<string, { readonly formatted: string; readonly scope2Pct: number; readonly noiPct: number }>> = Object.freeze({
+  'us-nyc-midtown': Object.freeze({ formatted: '$6.2M USD', scope2Pct: 34, noiPct: 3.8 }),
+  'gb-london-city': Object.freeze({ formatted: '£4.8M GBP', scope2Pct: 31, noiPct: 3.5 }),
+  'fr-paris-ladefense': Object.freeze({ formatted: '€5.4M EUR', scope2Pct: 40, noiPct: 3.6 }),
+  'sg-singapore-marina': Object.freeze({ formatted: 'S$7.2M SGD', scope2Pct: 29, noiPct: 3.2 }),
+  'au-sydney-cbd': Object.freeze({ formatted: 'A$8.5M AUD', scope2Pct: 33, noiPct: 3.4 }),
+  'jp-tokyo-marunouchi': Object.freeze({ formatted: '¥4.8億 JPY', scope2Pct: 28, noiPct: 3.4 }),
+});
+
 export function evaluateSubEarthVertexWhatIf(
   input: EvaluateSubEarthVertexInput,
 ): SubEarthVertexWhatIfResult {
-  const { scenarioId, graph, dynamicSnapshot, buildingBimPack } = input;
+  const { scenarioId, graph, dynamicSnapshot, buildingBimPack, globalBuildingRecord } = input;
   const buildings = input.buildings ?? [];
   const streetObjects = input.streetObjects ?? [];
+
+  // Phase 7B Multi-Jurisdiction Compound What-if (works across all 6 flagship cities!)
+  if (
+    scenarioId === 'hurricane-coastal-surge-bi'
+    || scenarioId === 'carbon-mandate-ll97-epbd'
+    || scenarioId === 'elevator-recall-statutory-audit'
+  ) {
+    const regionId = globalBuildingRecord?.regionId
+      ?? (buildingBimPack ? 'jp-tokyo-marunouchi' : (input.activeRegionId ?? 'us-nyc-midtown'));
+    const cityUi = GLOBAL_CITY_UI_DESCRIPTORS[regionId] ?? GLOBAL_CITY_UI_DESCRIPTORS['us-nyc-midtown'];
+
+    // Delegate Tokyo cleanly to Phase 6B evaluators when a Tokyo pack is active
+    if (regionId === 'jp-tokyo-marunouchi' && !globalBuildingRecord) {
+      const mapped: SubEarthVertexScenarioId = scenarioId === 'hurricane-coastal-surge-bi'
+        ? 'building-flood-substation-bi'
+        : scenarioId === 'carbon-mandate-ll97-epbd'
+          ? 'building-zeb-retrofit-valuation'
+          : 'building-elevator-recall-art12';
+      const delegated = evaluateSubEarthVertexWhatIf({ ...input, scenarioId: mapped });
+      return {
+        ...delegated,
+        scenarioId,
+        buildingWhatIf: delegated.buildingWhatIf
+          ? { ...delegated.buildingWhatIf, regionId: 'jp-tokyo-marunouchi', jurisdiction: 'JP' }
+          : undefined,
+      };
+    }
+
+    const gb = globalBuildingRecord;
+    const bId = gb?.buildingId ?? (cityUi.defaultBuildingId ?? 'one-world-trade-center');
+    const bName = gb?.nameEn ?? cityUi.cityNameEn;
+    const bRid = gb?.buildingRid ?? rid('global-bldg-' + bId);
+    const equip = gb?.equipmentAssets ?? [];
+    const policies = gb?.insurancePolicies ?? [];
+    const contracts = gb?.contracts ?? [];
+    const statutes = gb?.statutes ?? [];
+    const intlRegionId = gb?.regionId ?? (regionId === 'jp-tokyo-marunouchi' || regionId === 'global-195-fallback' ? 'us-nyc-midtown' : regionId);
+    const intlBuildingId = gb?.buildingId ?? 'one-world-trade-center';
+
+    if (scenarioId === 'hurricane-coastal-surge-bi') {
+      const severity = input.buildingParams?.floodDepthMeters ?? 1.4;
+      const backupGenHours = equip.find((e) => e.category === 'backup-generator')?.backupFuelHours ?? 48;
+      const globalCore = evaluateGlobalCompoundWhatIf({
+        scenario: 'flood-coastal-power-bi',
+        regionId: intlRegionId,
+        buildingId: intlBuildingId,
+        hazardSeverityLevel: severity,
+        backupGenHours,
+        affectedEquipment: equip,
+        insurancePolicies: policies,
+        contracts,
+        statutes,
+      });
+      const targetCats: BuildingEquipmentAsset['category'][] = ['cubicle-power', 'backup-generator', 'water-pump', 'dhc-heat'];
+      const highlightedAssets = equip.filter((e) => targetCats.includes(e.category));
+      const forceMajeureClauseCount = contracts.filter((c) => c.forceMajeureRentRelief === true).length;
+      const triggeredStatutes = statutes.filter(
+        (s) => globalCore.triggeredStatuteIds.includes(s.statuteId) || s.domainScope === 'hazard-zoning' || s.domainScope === 'insurance-liability',
+      );
+      const governingStatutes = (triggeredStatutes.length > 0 ? triggeredStatutes : statutes.slice(0, 4)).map(makeGlobalStatuteNode);
+      const corpMap = new Map<string, DynamicMobilityGraphNode>();
+      for (const a of highlightedAssets) corpMap.set(a.manufacturer.lei, makeGlobalCorpNode(a.manufacturer, 'MEP OEM'));
+      for (const pol of policies) {
+        if (pol.coversFlood || pol.coversBusinessInterruption) corpMap.set(pol.insurer.lei, makeGlobalCorpNode(pol.insurer, 'Insurer'));
+      }
+      const affectedCorporates = [...corpMap.values()].slice(0, 5);
+
+      return {
+        scenarioId,
+        title: `高潮・豪雨浸水 ${severity.toFixed(1)}m × 地下受変電 × BI 保険 (${bName})`,
+        subtitle: `${cityUi.hazardAgencyShort} · B4–B1 地下電気室浸水・非常用発電 ${backupGenHours}h・BI 保険 & 契約影響（提案のみ）`,
+        proposalOnly: true,
+        grantsAuthority: false,
+        dataEqualsAuthority: false,
+        deterministic: true,
+        metrics: {
+          primaryCount: backupGenHours,
+          primaryLabel: 'Backup Gen h',
+          secondaryCount: forceMajeureClauseCount,
+          secondaryLabel: 'FM / BI Clauses',
+          statuteCount: governingStatutes.length,
+          corporateCount: affectedCorporates.length,
+        },
+        impactedRoadRids: [],
+        impactedBuildingRids: [bRid],
+        impactedSiteRids: [],
+        impactedEquipmentRids: highlightedAssets.map((a) => rid('mep-' + a.assetId)),
+        buildingWhatIf: {
+          buildingId: bId,
+          buildingNameJa: bName,
+          regionId,
+          jurisdiction: cityUi.jurisdiction,
+          riskLevel: globalCore.riskLevel,
+          highlightedStoreyTiers: ['underground'],
+          highlightedEquipmentCategories: targetCats,
+          highlightedEquipmentAssetIds: highlightedAssets.map((a) => a.assetId),
+          insuranceExclusionWarnings: globalCore.insuranceExclusionWarnings,
+          impactedContractIds: globalCore.impactedContractIds,
+          triggeredStatuteLawIds: globalCore.triggeredStatuteIds,
+          globalCoreResult: globalCore,
+          floodDepthMeters: severity,
+          backupGenHours,
+          forceMajeureClauseCount,
+        },
+        governingStatutes,
+        affectedTenders: [],
+        affectedCorporates,
+        affectedCommodities: [],
+        affectedPermits: [],
+        governedBuildings: gb ? [{
+          rid: bRid,
+          nameJa: gb.nameEn,
+          zoningCode: gb.zoningCode,
+          heightMeters: gb.heightMeters,
+          hasActiveConstruction: false,
+        }] : [],
+        explanationRules: [
+          `${cityUi.hazardAgencyShort}: 想定浸水深 ${severity.toFixed(1)}m により B4–B1 地下スラブと受変電・排水ポンプ・非常用発電 (${backupGenHours}h) を 3D ハイライト (riskLevel: ${globalCore.riskLevel})。`,
+          `不可抗力条項契約 ${forceMajeureClauseCount} 件（Tier 3 E2EE はメタデータのみ・0 B public leak）および GLEIF LEI 検証済み引受保険会社・設備 OEM を照合。`,
+          ...globalCore.insuranceExclusionWarnings.map((w) => `⚠ Insurance check: ${w}`),
+          `適用法規 (${cityUi.jurisdiction}): ${globalCore.triggeredStatuteIds.join(', ') || cityUi.statutoryCodeShort}`,
+          'proposalOnly · grantsAuthority: false · Data != Authority（決定論的シミュレーション提案）',
+        ],
+      };
+    }
+
+    if (scenarioId === 'carbon-mandate-ll97-epbd') {
+      const globalCore = evaluateGlobalCompoundWhatIf({
+        scenario: 'netzero-carbon-retrofit-compliance',
+        regionId: intlRegionId,
+        buildingId: intlBuildingId,
+        affectedEquipment: equip,
+        insurancePolicies: policies,
+        contracts,
+        statutes,
+      });
+      const capexInfo = GLOBAL_CARBON_CAPEX_BY_REGION[regionId] ?? GLOBAL_CARBON_CAPEX_BY_REGION['us-nyc-midtown']!;
+      const targetCats: BuildingEquipmentAsset['category'][] = ['hvac-chiller', 'dhc-heat'];
+      const highlightedAssets = equip.filter((e) => targetCats.includes(e.category));
+      const triggeredStatutes = statutes.filter(
+        (s) => globalCore.triggeredStatuteIds.includes(s.statuteId) || s.domainScope === 'carbon-esg' || s.domainScope === 'building-safety',
+      );
+      const governingStatutes = (triggeredStatutes.length > 0 ? triggeredStatutes : statutes.slice(0, 4)).map(makeGlobalStatuteNode);
+      const corpMap = new Map<string, DynamicMobilityGraphNode>();
+      for (const aec of gb?.aecSupplyChain ?? []) corpMap.set(aec.organization.lei, makeGlobalCorpNode(aec.organization, aec.role));
+      for (const a of highlightedAssets) corpMap.set(a.manufacturer.lei, makeGlobalCorpNode(a.manufacturer, 'HVAC OEM'));
+      for (const pol of policies) {
+        if (pol.kind === 'car-ear-construction' || pol.kind === 'fire-all-risk') {
+          corpMap.set(pol.insurer.lei, makeGlobalCorpNode(pol.insurer, 'Insurer'));
+        }
+      }
+      const affectedCorporates = [...corpMap.values()].slice(0, 5);
+      const noiPct = input.buildingParams?.expectedNoiDeltaPercent ?? capexInfo.noiPct;
+
+      return {
+        scenarioId,
+        title: `炭素・省エネ規制改修 — ${cityUi.carbonCodeShort} (${bName})`,
+        subtitle: `外装カーテンウォール・空調チラー高効率化 CAPEX ${capexInfo.formatted} vs Scope 2 -${capexInfo.scope2Pct}% / NOI +${noiPct}%（提案のみ）`,
+        proposalOnly: true,
+        grantsAuthority: false,
+        dataEqualsAuthority: false,
+        deterministic: true,
+        metrics: {
+          primaryCount: capexInfo.scope2Pct,
+          primaryLabel: 'Scope 2 削減%',
+          secondaryCount: Math.round(noiPct * 10) / 10,
+          secondaryLabel: 'NOI Uplift %',
+          statuteCount: governingStatutes.length,
+          corporateCount: affectedCorporates.length,
+        },
+        impactedRoadRids: [],
+        impactedBuildingRids: [bRid],
+        impactedSiteRids: [],
+        impactedEquipmentRids: highlightedAssets.map((a) => rid('mep-' + a.assetId)),
+        buildingWhatIf: {
+          buildingId: bId,
+          buildingNameJa: bName,
+          regionId,
+          jurisdiction: cityUi.jurisdiction,
+          riskLevel: globalCore.riskLevel === 'low' ? 'elevated' : globalCore.riskLevel,
+          highlightedStoreyTiers: ['podium-retail', 'office-tower', 'rooftop-mech'],
+          highlightedEquipmentCategories: targetCats,
+          highlightedEquipmentAssetIds: highlightedAssets.map((a) => a.assetId),
+          insuranceExclusionWarnings: globalCore.insuranceExclusionWarnings,
+          impactedContractIds: globalCore.impactedContractIds,
+          triggeredStatuteLawIds: globalCore.triggeredStatuteIds,
+          globalCoreResult: globalCore,
+          capexFormatted: capexInfo.formatted,
+          scope2ReductionPct: capexInfo.scope2Pct,
+          noiUpliftPct: noiPct,
+        },
+        governingStatutes,
+        affectedTenders: [],
+        affectedCorporates,
+        affectedCommodities: [],
+        affectedPermits: [],
+        governedBuildings: gb ? [{
+          rid: bRid,
+          nameJa: gb.nameEn,
+          zoningCode: gb.zoningCode,
+          heightMeters: gb.heightMeters,
+          hasActiveConstruction: false,
+        }] : [],
+        explanationRules: [
+          `${cityUi.carbonCodeShort} (${cityUi.jurisdiction}): 外装ファサード・高層オフィス・屋上チラーを 3D ハイライト。試算 CAPEX ${capexInfo.formatted} で Scope 2 -${capexInfo.scope2Pct}% / NOI +${noiPct}%。`,
+          `影響契約 ${globalCore.impactedContractIds.length} 件（PPA / Design-Build / FM）と GLEIF LEI 検証済み施工・空調 OEM・保険会社を抽出。`,
+          ...globalCore.insuranceExclusionWarnings.map((w) => `⚠ Coverage note: ${w}`),
+          `Murakumo Qwen4 caption: ${cityUi.captionEn}`,
+          'proposalOnly · grantsAuthority: false · Data != Authority（投資助言・法定適合認定ではありません）',
+        ],
+      };
+    }
+
+    // elevator-recall-statutory-audit
+    const globalCore = evaluateGlobalCompoundWhatIf({
+      scenario: 'lift-recall-overdue-inspection',
+      regionId: intlRegionId,
+      buildingId: intlBuildingId,
+      affectedEquipment: equip,
+      insurancePolicies: policies,
+      contracts,
+      statutes,
+    });
+    const elevators = equip.filter((e) => e.category === 'elevator');
+    const overdueOrRecalledCount = elevators.filter((e) => e.inspectionOverdue || Boolean(e.activeRecallNoticeId)).length;
+    const exclusionPoliciesCount = policies.filter((p) => p.excludesUninspectedEquipment).length;
+    const warnings = globalCore.insuranceExclusionWarnings.length > 0
+      ? globalCore.insuranceExclusionWarnings
+      : policies
+          .filter((p) => p.excludesUninspectedEquipment)
+          .slice(0, 2)
+          .map((p) => `Simulated exclusion check: ${p.policyId} (${p.insurer.legalName}) excludes overdue uninspected lifts`);
+    const triggeredStatutes = statutes.filter(
+      (s) => globalCore.triggeredStatuteIds.includes(s.statuteId) || s.domainScope === 'building-safety' || s.domainScope === 'insurance-liability',
+    );
+    const governingStatutes = (triggeredStatutes.length > 0 ? triggeredStatutes : statutes.slice(0, 4)).map(makeGlobalStatuteNode);
+    const corpMap = new Map<string, DynamicMobilityGraphNode>();
+    for (const e of elevators) corpMap.set(e.manufacturer.lei, makeGlobalCorpNode(e.manufacturer, 'Lift OEM'));
+    for (const pol of policies) {
+      if (pol.excludesUninspectedEquipment) corpMap.set(pol.insurer.lei, makeGlobalCorpNode(pol.insurer, 'Insurer'));
+    }
+    const affectedCorporates = [...corpMap.values()].slice(0, 5);
+
+    return {
+      scenarioId,
+      title: `昇降機リコール × 法定点検超過 × 保険免責 (${bName})`,
+      subtitle: `${cityUi.statutoryCodeShort} · 昇降機コア点検・未点検免責条項リスク評価（提案のみ）`,
+      proposalOnly: true,
+      grantsAuthority: false,
+      dataEqualsAuthority: false,
+      deterministic: true,
+      metrics: {
+        primaryCount: overdueOrRecalledCount || Math.max(1, elevators.length),
+        primaryLabel: overdueOrRecalledCount > 0 ? 'Overdue / Recall' : 'Lift Banks',
+        secondaryCount: exclusionPoliciesCount,
+        secondaryLabel: 'Exclusion Policies',
+        statuteCount: governingStatutes.length,
+        corporateCount: affectedCorporates.length,
+      },
+      impactedRoadRids: [],
+      impactedBuildingRids: [bRid],
+      impactedSiteRids: [],
+      impactedEquipmentRids: elevators.map((a) => rid('mep-' + a.assetId)),
+      buildingWhatIf: {
+        buildingId: bId,
+        buildingNameJa: bName,
+        regionId,
+        jurisdiction: cityUi.jurisdiction,
+        riskLevel: globalCore.riskLevel === 'low' ? 'elevated' : globalCore.riskLevel,
+        highlightedStoreyTiers: ['podium-retail', 'mechanical-transfer', 'office-tower'],
+        highlightedEquipmentCategories: ['elevator'],
+        highlightedEquipmentAssetIds: elevators.map((a) => a.assetId),
+        insuranceExclusionWarnings: warnings,
+        impactedContractIds: globalCore.impactedContractIds,
+        triggeredStatuteLawIds: globalCore.triggeredStatuteIds,
+        globalCoreResult: globalCore,
+      },
+      governingStatutes,
+      affectedTenders: [],
+      affectedCorporates,
+      affectedCommodities: [],
+      affectedPermits: [],
+      governedBuildings: gb ? [{
+        rid: bRid,
+        nameJa: gb.nameEn,
+        zoningCode: gb.zoningCode,
+        heightMeters: gb.heightMeters,
+        hasActiveConstruction: false,
+      }] : [],
+      explanationRules: [
+        overdueOrRecalledCount > 0
+          ? `${cityUi.statutoryCodeShort}: 超過・リコール該当の昇降機 ${overdueOrRecalledCount} 基を検出し中央コアを 3D 赤色強調 (riskLevel: ${globalCore.riskLevel})。`
+          : `${cityUi.statutoryCodeShort}: 現行点検は期日内ですが、超過時の保険免責波及を試算表示。`,
+        `excludesUninspectedEquipment=true の保険証券 ${exclusionPoliciesCount} 件および GLEIF LEI 検証済み昇降機 OEM・引受保険会社を照合。`,
+        'proposalOnly · grantsAuthority: false · Data != Authority（行政処分・法的責任認定ではありません）',
+      ],
+    };
+  }
 
   if (
     scenarioId === 'building-flood-substation-bi'

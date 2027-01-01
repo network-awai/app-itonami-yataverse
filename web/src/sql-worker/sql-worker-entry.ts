@@ -11,13 +11,14 @@ let snapshotCacheHits = 0;
 let catalogBytesFetched = 0;
 let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
-type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown; realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown; semanticGraph?: unknown; dynamicSnapshot?: unknown; buildingBimPack?: unknown };
-const GEO_AND_PHASE3_TABLES = ['geo_airports', 'geo_routes', 'geo_domain_anchors', 'temporal_lineage_thinkers', 'temporal_lineage_links', 'temporal_world_twin_forecasts', 'temporal_geotime_tracks', 'realtime_events', 'realtime_stations', 'realtime_space_weather', 'realtime_links', 'domain_shard_entities', 'domain_shard_links', 'sub_earth_objects', 'sub_earth_links', 'jma_weather_observations', 'urban_events', 'pedestrian_mesh_flows', 'road_traffic_links', 'underground_passages', 'mobility_vehicles', 'vehicle_models', 'vehicle_recalls', 'mobility_links', 'bim_storeys', 'bim_elements', 'bim_mep_equipment', 'bim_contracts', 'bim_insurance_policies', 'bim_statutory_inspections', 'bim_lifecycle_nodes', 'bim_lifecycle_edges'];
-const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors|temporal_lineage_thinkers|temporal_lineage_links|temporal_world_twin_forecasts|temporal_geotime_tracks|realtime_events|realtime_stations|realtime_space_weather|realtime_links|domain_shard_entities|domain_shard_links|sub_earth_objects|sub_earth_links|jma_weather_observations|urban_events|pedestrian_mesh_flows|road_traffic_links|underground_passages|mobility_vehicles|vehicle_models|vehicle_recalls|mobility_links|bim_storeys|bim_elements|bim_mep_equipment|bim_contracts|bim_insurance_policies|bim_statutory_inspections|bim_lifecycle_nodes|bim_lifecycle_edges)\b/i;
+type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown; realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown; semanticGraph?: unknown; dynamicSnapshot?: unknown; buildingBimPack?: unknown; globalBuildingRecord?: unknown };
+const GEO_AND_PHASE3_TABLES = ['geo_airports', 'geo_routes', 'geo_domain_anchors', 'temporal_lineage_thinkers', 'temporal_lineage_links', 'temporal_world_twin_forecasts', 'temporal_geotime_tracks', 'realtime_events', 'realtime_stations', 'realtime_space_weather', 'realtime_links', 'domain_shard_entities', 'domain_shard_links', 'sub_earth_objects', 'sub_earth_links', 'jma_weather_observations', 'urban_events', 'pedestrian_mesh_flows', 'road_traffic_links', 'underground_passages', 'mobility_vehicles', 'vehicle_models', 'vehicle_recalls', 'mobility_links', 'bim_storeys', 'bim_elements', 'bim_mep_equipment', 'bim_contracts', 'bim_insurance_policies', 'bim_statutory_inspections', 'bim_lifecycle_nodes', 'bim_lifecycle_edges', 'global_regions'];
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors|temporal_lineage_thinkers|temporal_lineage_links|temporal_world_twin_forecasts|temporal_geotime_tracks|realtime_events|realtime_stations|realtime_space_weather|realtime_links|domain_shard_entities|domain_shard_links|sub_earth_objects|sub_earth_links|jma_weather_observations|urban_events|pedestrian_mesh_flows|road_traffic_links|underground_passages|mobility_vehicles|vehicle_models|vehicle_recalls|mobility_links|bim_storeys|bim_elements|bim_mep_equipment|bim_contracts|bim_insurance_policies|bim_statutory_inspections|bim_lifecycle_nodes|bim_lifecycle_edges|global_regions)\b/i;
 let lastPhase3Input: { realtimeSnapshot?: unknown; domainEntities?: unknown; domainLinks?: unknown } = {};
 let lastSubEarthGraph: unknown = null;
 let lastDynamicSnapshot: unknown = null;
 let lastBuildingBimPack: unknown = null;
+let lastGlobalBuildingRecord: unknown = null;
 async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown }): Promise<void> {
   if (!mounted || catalogLoaded) return;
   try {
@@ -43,6 +44,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
       if (data.semanticGraph !== undefined) lastSubEarthGraph = data.semanticGraph;
       if (data.dynamicSnapshot !== undefined) lastDynamicSnapshot = data.dynamicSnapshot;
       if (data.buildingBimPack !== undefined) lastBuildingBimPack = data.buildingBimPack;
+      if (data.globalBuildingRecord !== undefined) lastGlobalBuildingRecord = data.globalBuildingRecord;
       const geo = openGeoDatasetSnapshot({
         realtimeSnapshot: lastPhase3Input.realtimeSnapshot as never,
         domainEntities: lastPhase3Input.domainEntities as never,
@@ -50,6 +52,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         semanticGraph: lastSubEarthGraph as never,
         dynamicSnapshot: lastDynamicSnapshot as never,
         buildingBimPack: lastBuildingBimPack as never,
+        globalBuildingRecord: lastGlobalBuildingRecord as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -71,6 +74,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         semanticGraph: lastSubEarthGraph as never,
         dynamicSnapshot: lastDynamicSnapshot as never,
         buildingBimPack: lastBuildingBimPack as never,
+        globalBuildingRecord: lastGlobalBuildingRecord as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -89,6 +93,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         semanticGraph: lastSubEarthGraph as never,
         dynamicSnapshot: lastDynamicSnapshot as never,
         buildingBimPack: lastBuildingBimPack as never,
+        globalBuildingRecord: lastGlobalBuildingRecord as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -106,6 +111,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         semanticGraph: lastSubEarthGraph as never,
         dynamicSnapshot: lastDynamicSnapshot as never,
         buildingBimPack: lastBuildingBimPack as never,
+        globalBuildingRecord: lastGlobalBuildingRecord as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
@@ -115,7 +121,8 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
   }
   if (data.type === 'update-building-bim-datasets') {
     try {
-      lastBuildingBimPack = data.buildingBimPack ?? null;
+      if (data.buildingBimPack !== undefined) lastBuildingBimPack = data.buildingBimPack ?? null;
+      if (data.globalBuildingRecord !== undefined) lastGlobalBuildingRecord = data.globalBuildingRecord ?? null;
       const geo = openGeoDatasetSnapshot({
         realtimeSnapshot: lastPhase3Input.realtimeSnapshot as never,
         domainEntities: lastPhase3Input.domainEntities as never,
@@ -123,6 +130,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
         semanticGraph: lastSubEarthGraph as never,
         dynamicSnapshot: lastDynamicSnapshot as never,
         buildingBimPack: lastBuildingBimPack as never,
+        globalBuildingRecord: lastGlobalBuildingRecord as never,
       });
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
