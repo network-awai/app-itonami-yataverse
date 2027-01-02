@@ -1,29 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   N1_ENVELOPE_BUNDLE_SCHEMA,
   N1_ENVELOPE_SCHEMA_VERSION,
   SPIRIT_RD_ALLOWED_LAG_DAYS,
   SPIRIT_RD_CIPHER_SUITE,
   SPIRIT_RD_DDL_SHA256,
+  SPIRIT_RD_FULL_DDL,
   SPIRIT_RD_KDF,
   SPIRIT_RD_METADATA_SCOPE,
   SPIRIT_RD_SQL_QUERIES,
   SecretSafeValidationError,
   assertZeroPlaintextLeak,
   buildCanonicalEnvelopeAad,
+  buildInsertN1EnvelopeSql,
+  buildInsertRdTrackRunSql,
   buildN1EnvelopeBundle,
   deriveOwnerKeyFingerprint,
   openN1Envelope,
   sealN1Envelope,
   sha256Hex,
   validateN1EnvelopeBundle,
+  validateRdTrackRunRow,
 } from '../src/ontology/spirit-rd-secret-safe-schema.mts';
 import {
   MERGED_RD_TRACK_RUNS,
+  buildSyntheticDemoEnvelopes,
   runDualEngineVerification,
 } from '../scripts/spirit-rd-sql-verify.mts';
+
+function hasCliBinary(bin: string): boolean {
+  const res = spawnSync(bin, ['--version'], { stdio: 'ignore' });
+  return res.error === undefined && res.status === 0;
+}
 
 const TEST_TIMESTAMP = '2027-01-02T00:00:00.000Z';
 
@@ -282,7 +296,7 @@ test('fail-closed crypto tamper & header controls reject wrong key, tampered cip
   }
 });
 
-test('SQLite + DuckDB dual-engine verification: identical query parity, CHECK constraint rejections, and 9 merged PRs seeded', () => {
+test('SQLite + DuckDB dual-engine verification: identical query parity, CHECK constraint rejections, and 9 merged PRs seeded', (t) => {
   assert.match(SPIRIT_RD_DDL_SHA256, /^sha256:[0-9a-f]{64}$/);
   assert.equal(Object.keys(SPIRIT_RD_SQL_QUERIES).length, 4);
   const distinctIssues = new Set(MERGED_RD_TRACK_RUNS.map((r) => r.linear_issue));
@@ -297,6 +311,58 @@ test('SQLite + DuckDB dual-engine verification: identical query parity, CHECK co
     'JUN-1902',
     'KOTOBA-1140',
   ]);
+  for (const row of MERGED_RD_TRACK_RUNS) {
+    assert.doesNotThrow(() => validateRdTrackRunRow(row));
+  }
+
+  const hasSqlite3 = hasCliBinary('sqlite3');
+  const hasDuckdb = hasCliBinary('duckdb');
+  if (!hasSqlite3 || !hasDuckdb) {
+    const missing = [
+      ...(!hasSqlite3 ? ['sqlite3'] : []),
+      ...(!hasDuckdb ? ['duckdb'] : []),
+    ];
+
+    // Still validate pure-Node crypto/leak invariants and sqlite3 queries/CHECKs when available.
+    const masterKey = randomBytes(32);
+    const tempDir = hasSqlite3 ? mkdtempSync(path.join(tmpdir(), 'spirit-rd-sqlite-only-')) : null;
+    try {
+      const demo = buildSyntheticDemoEnvelopes(masterKey);
+      assert.equal(demo.roundTripVerified, true);
+      assert.equal(demo.envelopes.length, SPIRIT_RD_ALLOWED_LAG_DAYS.length);
+      assert.doesNotThrow(() => assertZeroPlaintextLeak(demo.envelopes));
+      assert.doesNotThrow(() => validateN1EnvelopeBundle(buildN1EnvelopeBundle(demo.envelopes)));
+
+      if (hasSqlite3 && tempDir) {
+        const dbPath = path.join(tempDir, 'spirit-rd.sqlite');
+        const initSql = [
+          SPIRIT_RD_FULL_DDL,
+          ...MERGED_RD_TRACK_RUNS.map(buildInsertRdTrackRunSql),
+          ...demo.envelopes.map(buildInsertN1EnvelopeSql),
+        ].join('\n\n');
+        execFileSync('sqlite3', [dbPath], { encoding: 'utf8', input: `${initSql}\n` });
+
+        const summary = JSON.parse(execFileSync('sqlite3', ['-json', dbPath, SPIRIT_RD_SQL_QUERIES.q_rd_track_summary], { encoding: 'utf8' })) as unknown[];
+        assert.equal(summary.length, 9);
+        const auditRows = JSON.parse(execFileSync('sqlite3', ['-json', dbPath, SPIRIT_RD_SQL_QUERIES.q_secret_safe_audit], { encoding: 'utf8' })) as Array<Record<string, number>>;
+        assert.equal(auditRows[0]?.total_envelopes, 5);
+        assert.equal(auditRows[0]?.unlogged_or_invalid_revisit_count, 0);
+        const ykRows = JSON.parse(execFileSync('sqlite3', ['-json', dbPath, SPIRIT_RD_SQL_QUERIES.q_yakuwari_policy_coverage], { encoding: 'utf8' })) as Array<Record<string, unknown>>;
+        assert.equal(ykRows.find((r) => r.pr_number === 26 && r.metric_key === 'roles_policy_bound_count')?.metric_value, 18);
+        assert.equal(ykRows.find((r) => r.pr_number === 27 && r.metric_key === 'roles_policy_bound_count')?.metric_value, 39);
+
+        const sample = demo.envelopes[1]!;
+        const badUnloggedSql = `INSERT INTO n1_pilot_encrypted_envelopes VALUES ('ri.neg.unlogged', '${sample.owner_key_fingerprint}', 'AES-256-GCM', 'HKDF-SHA256', '${sample.nonce_b64}', '${sample.auth_tag_b64}', '${sample.aad_sha256}', '${sample.ciphertext_b64}', NULL, '${sample.ciphertext_sha256}', ${sample.ciphertext_bytes}, 'exploratory-within-person-only', 1, 'unlogged', 'n1-envelope-v1', '${TEST_TIMESTAMP}');`;
+        assert.throws(() => execFileSync('sqlite3', [dbPath, badUnloggedSql], { encoding: 'utf8', stdio: 'pipe' }));
+      }
+    } finally {
+      masterKey.fill(0);
+      if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+    }
+
+    t.skip(`Missing external CLI binary (${missing.join(', ')}) in PATH; ran pure-Node${hasSqlite3 ? ' + sqlite3' : ''} checks only`);
+    return;
+  }
 
   const report = runDualEngineVerification();
   assert.equal(report.allPassed, true);
