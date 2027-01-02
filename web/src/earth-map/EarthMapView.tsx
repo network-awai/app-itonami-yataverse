@@ -686,7 +686,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [synthPopParams] = useState(() =>
     typeof window !== 'undefined'
       ? parseSyntheticPopulationOverlayParams(window.location.search, window.location.hash)
-      : { enabled: false, indicatorId: 'demo.population-total', year: '2024' },
+      : { enabled: false, indicatorId: 'demo.population-total', year: '2024', geoTier: 'country' as const },
   );
   const [realtimeRefreshNonce, setRealtimeRefreshNonce] = useState<number>(0);
   const [realtimeState, setRealtimeState] = useState<RealtimeLoadState>({
@@ -2214,6 +2214,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       enabled: synthPopParams.enabled,
       indicatorId: synthPopParams.indicatorId,
       year: synthPopParams.year,
+      geoTier: synthPopParams.geoTier,
       projectionMode: projection,
       theme,
     }),
