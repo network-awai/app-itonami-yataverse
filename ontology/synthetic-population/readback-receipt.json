@@ -1,0 +1,53 @@
+{
+  "schema": "yataverse.synthetic-population.readback/v1",
+  "scope": "codex:AWAI-5056",
+  "basisCid": "bafyreihpu3y2bz4eomwjroq46ngtyxrnugxugf2lo366m3suqbkn76uxdy",
+  "sourceEpochCid": "bafyreih23xvrxpyo6gnv6bcwu4lb4fdefk35ligtxgtonqqpzxsaszrxoq",
+  "mode": "live-endpoint",
+  "endpoint": "https://yataverse.com/ontology/sql",
+  "expected": {
+    "aggregates": 140,
+    "distinctRids": 140,
+    "suppressed": 20,
+    "indicators": 39,
+    "liveSum": 540408570553641.7
+  },
+  "readback": {
+    "aggregates": 140,
+    "distinctRids": 140,
+    "suppressed": 20,
+    "indicators": 39
+  },
+  "sum": {
+    "live": 540408570553641.7,
+    "expected": 540408570553641.7,
+    "absDiff": 0
+  },
+  "jpPopulationSeries": {
+    "rows": [
+      {
+        "timeBucket": "2020",
+        "value": 126261000
+      },
+      {
+        "timeBucket": "2021",
+        "value": 125681593
+      },
+      {
+        "timeBucket": "2022",
+        "value": 125124989
+      },
+      {
+        "timeBucket": "2023",
+        "value": 124516650
+      },
+      {
+        "timeBucket": "2024",
+        "value": 123975371
+      }
+    ],
+    "matchesSource": true
+  },
+  "recordedAt": "2027-01-02T08:19:04.834Z",
+  "decision": "reconciled"
+}
