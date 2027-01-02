@@ -1,0 +1,513 @@
+{
+  "schema": "awai.design-decision.v1",
+  "input": {
+    "decisionId": "awai-4783.l1-distributed-pds-signing",
+    "question": "How should Yataverse migrate the 21mbp local Aozora PDS signing broker (pds.yataverse.com, 8 hosted accounts) to eliminate single-Mac SPOF while preserving ADR-0093 zero-export key custody and ATProto compatibility?",
+    "scope": "codex:AWAI-4783",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "options": [
+      {
+        "id": "option-a-hardened-21mbp-se-broker",
+        "title": "Option A: Keep single 21mbp Secure Enclave broker with hardened autostart/watchdog (baseline)",
+        "gate": {
+          "features": {
+            "physicalPresence": true,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "option-b-two-phase-l1-distributed-signing",
+        "title": "Option B: Two-phase L1 distributed PDS signing — Phase 1: scoped dango delegation + Kagitaba custody/audit envelope + MonItoAnchor.sol / Trusted Yataverse Sequencer (ADR-0062/0063/0066) with removable SignerAdapter; Phase 2: Inga BFT quorum + threshold ECDSA (t-of-n P-256/secp256k1) or quorum-gated enclave cluster with zero single-Mac SPOF",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "option-c-cloud-hsm-saas-kms",
+        "title": "Option C: Cloud HSM / external SaaS KMS custody (AWS CloudHSM hsm2m.medium HA or Google Cloud KMS HSM P-256)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": true,
+            "realMoney": true,
+            "thirdPartyImpact": true
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "Live read-only probe 2027-01-02T06:53Z of https://pds.yataverse.com/xrpc/_health returned brokers:0 despite autostart.log opening the broker window at 2027-01-01T21:44:26.889Z, leaving Episode 4 (sanpun-okure-004) blocked.",
+          "scripts/pds-signing-broker-autostart.mts starts one broker with --key-ref yataverse-pds-prod only, whereas scripts/pds-bot-post.mts spawns short-lived per-bot brokers with itonami-bot-*; watchdog cannot eliminate reboot/FileVault/sleep/hardware-loss outages."
+        ]
+      },
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "Zero DID, public key, or PDS schema change; scripts/pds-live-writes.mts disable and scripts/pds-signing-broker-autostart.mts off revert cleanly with pds/wrangler.jsonc writes=off config."
+        ]
+      },
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "canonical-source-alignment",
+        "score": 5,
+        "evidence": [
+          "Satisfies current west-manifest owner-gates-policy.mts rules 29/31 (host=21mbp) and ADR-0093 zero-export custody.",
+          "Does not implement ADR-0030 dango scoped delegation, ADR-0012 sovereign per-agent keyset recovery, Kagitaba hash-chained lease audit, or ADR-0062/0063/0066 L1 anchoring and BFT quorum upgrade path."
+        ]
+      },
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "impact-containment",
+        "score": 8,
+        "evidence": [
+          "Confined to 21mbp and owned pds.yataverse.com with no external contract or key export.",
+          "Residual blast radius: compromise of the 21mbp login session grants signing access across all 8 hosted key references simultaneously."
+        ]
+      },
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Fewest moving parts: existing ops/keystore/se-p256.swift helper, LaunchAgent network.awai.yataverse-pds.signing-broker, and /usr/bin/lockf single-instance lock."
+        ]
+      },
+      {
+        "optionId": "option-a-hardened-21mbp-se-broker",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "$0/mo incremental cloud HSM/KMS license fee on already-owned sunk 21mbp hardware; capex amortization, power, and operator/agent outage-recovery hours remain unmeasured (conservative 9/10, not 10/10)."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "verified-goal-throughput",
+        "score": 8,
+        "evidence": [
+          "Phase 1 decouples policy/authorization/audit behind a removable SignerAdapter without rotating did:web:* keys, enabling replay-protected automated weekly Episode 4+ EN/JA posting once approved; Phase 2 eliminates the single-Mac brokers:0 SPOF.",
+          "Honest -2 deduction: examples/executive-ontology/quorum/ (AWAI-4781/AWAI-4798) only verified synthetic FROST-Ed25519; ATProto #atproto and worker/src/service-auth.mts require ES256 (P-256) or ES256K (secp256k1), so Phase 2 threshold ECDSA is not yet built."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "Phase 1 keeps all 8 existing public Multikeys intact (zero DID rotation) behind a reversible SignerAdapter feature flag; rollback restores se-p256 or runs pds-live-writes.mts disable.",
+          "Phase 2 uses ADR-0066 HeadAuthorityVerifier swap semantics and overlapping key-rotation verification windows before retiring old keyRefs."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "canonical-source-alignment",
+        "score": 10,
+        "evidence": [
+          "Aligns directly with ADR-0093 (zero export / Credential Cards), ADR-0012 (per-agent keyset sovereignty), ADR-0030 (dango IPLD delegation + S-expr caveats + separate-agent judge), vendored Kagitaba (VaultItemMetadata / SecretLeaseRequest / LedgerAuditEntry), ADR-0062 (MonItoAnchor.sol 7-stage pipeline), ADR-0063 (Persistent Actor), ADR-0066 (Phase 1 Trusted Sequencer -> Phase 2 Inga BFT quorum), and pds/src/keys.mts (ES256/ES256K Multikey)."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "impact-containment",
+        "score": 9,
+        "evidence": [
+          "Compromised worker/node cannot forge arbitrary posts: dango scope/expiry/rate-limit intersection, opHash/jti replay rejection, Kagitaba hash-chained audit, and fail-closed quorum halt (< t reachable refuses to sign with zero single-key fallback).",
+          "Phase 1 stays inside owned fleet and loopback Anvil 31337; live key rotation, west-manifest rules 29/31 host-constraint updates, and mainnet/testnet promotion remain strictly requiresOwner: true."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "operational-simplicity",
+        "score": 5,
+        "evidence": [
+          "More components to build and operate than Option A: SignerAdapter, dango revocation store, Kagitaba audit log, MonItoAnchor.sol anchoring, and later Phase 2 threshold ECDSA DKG ceremony across >= 3 independent physical hosts."
+        ]
+      },
+      {
+        "optionId": "option-b-two-phase-l1-distributed-signing",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "$0/mo incremental cloud HSM/KMS vendor fee reusing already-owned fleet (21mbp, gad, Lab LAN Mac minis, existing Cloudflare Workers + Backblaze B2); hardware amortization, electricity, and Phase 2 DKG/ops hours remain unmeasured (conservative 9/10, not 10/10)."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "verified-goal-throughput",
+        "score": 6,
+        "evidence": [
+          "Provides cloud-managed HA and native P-256 signing quickly, but still requires external IAM/contract approval, credential bootstrap, and does not deliver dango scoped delegation, Kagitaba audit chaining, or L1 receipt verification."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "reversibility",
+        "score": 4,
+        "evidence": [
+          "Non-exportable SaaS HSM keys prevent extracting key material on exit; leaving requires rotating all 8 did:web:* #atproto keys, updating SIGNER_KEYS and SERVICE_AUTH_PDS_KEYS, and waiting out resolver caches (worker/src/service-auth.mts CACHE_MS=60000). Weak fit with AWAI-4546 free-exit non-lock-in."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "canonical-source-alignment",
+        "score": 2,
+        "evidence": [
+          "Conflicts with Green-Cross (ADR-2608130100), KOTOBA-262 (fail-closed on new external runtime dependencies), ADR-0012 (sovereign per-agent keysets vs single cloud IAM root), AWAI-4546 (non-lock-in), and current west-manifest rules 29/31 (host=21mbp)."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "impact-containment",
+        "score": 5,
+        "evidence": [
+          "Strong physical tamper protection in FIPS HSM, yet centralizes trust in one external vendor IAM root (account compromise or suspension affects all 8 bots simultaneously) and expands ADR-0093 credential surface with cloud API credentials."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "operational-simplicity",
+        "score": 6,
+        "evidence": [
+          "Offloads HSM hardware maintenance to vendor, while adding cloud IAM policies, PKCS#11/API adapters, VPC/network egress paths, secret rotation, and billing governance."
+        ]
+      },
+      {
+        "optionId": "option-c-cloud-hsm-saas-kms",
+        "criterionId": "cost-performance",
+        "score": 4,
+        "evidence": [
+          "Public list-price estimates retrieved 2027-01-02 (not live billing quotes; region/tax/network/ops excluded): Google Cloud KMS multi-tenant HSM P-256 is ~$2.50/mo per active key version (0-2,000 tier) plus ~$0.03/10k crypto ops (~$20-$22.50/mo for 8-9 active keys); AWS CloudHSM hsm2m.medium (hsm1.medium retired 2026) is ~$1.60/HSM-hr (~$2,336/mo for a 2-node HA cluster at 730 h/mo). Scored 4/10 reflecting modest multi-tenant KMS cost vs prohibitive dedicated HA cost relative to $0/mo incremental owned-fleet fee."
+        ]
+      }
+    ],
+    "hold": true,
+    "observedAt": "2027-01-02T06:55:44.708Z",
+    "secretsLogged": false,
+    "mutatesPort8788": false
+  },
+  "evaluatedAt": "2027-01-02T06:55:44.708Z",
+  "record": {
+    "schema": "design-decision.v1",
+    "scope": "codex:design-decision-scoring",
+    "version": "2026-12-18.1",
+    "decisionId": "awai-4783.l1-distributed-pds-signing",
+    "question": "How should Yataverse migrate the 21mbp local Aozora PDS signing broker (pds.yataverse.com, 8 hosted accounts) to eliminate single-Mac SPOF while preserving ADR-0093 zero-export key custody and ATProto compatibility?",
+    "handanScope": "codex:AWAI-4783",
+    "criteriaSet": {
+      "id": "design-default",
+      "version": "2026-12-18.2",
+      "source": "codex:design-decision-scoring; owner directive 2026-12-18 (Bot item 1314 follow-up: measure the unknown costs, add a cost criterion, re-decide)",
+      "criteria": [
+        {
+          "id": "verified-goal-throughput",
+          "weight": 4,
+          "meaning": "more independently verified Goal units per week",
+          "source": "JUN-1841 Handan TOC Throughput"
+        },
+        {
+          "id": "reversibility",
+          "weight": 3,
+          "meaning": "easier and verified rollback",
+          "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "canonical-source-alignment",
+          "weight": 3,
+          "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+          "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+        },
+        {
+          "id": "impact-containment",
+          "weight": 2,
+          "meaning": "smaller impact scope (owned repo before owned org before public)",
+          "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "operational-simplicity",
+          "weight": 1,
+          "meaning": "fewer moving parts and dependencies to operate",
+          "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+        },
+        {
+          "id": "cost-performance",
+          "weight": 3,
+          "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+          "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+        }
+      ],
+      "rationale": "Weight 3 puts cost in the second tier with reversibility and canonical-source alignment and below verified-goal-throughput (4): cost per unit of verified work matters, but cheaper unverified work is no gain (JUN-1841). The weight was fixed before the re-decision was scored; at 4 or more it can flip the 2026-12-18 CI plane decision (see the addendum), and that is recorded rather than hidden.",
+      "validation": "pending: set under the owner directive by the implementing agent, which earns no reward from the CI plane outcome; an independent verifier must confirm the weight against comparable decisions before it counts as an adopted trial weight (JUN-1841); until then it is the canonical default with this note",
+      "supersedes": "design-default@2026-12-18.1"
+    },
+    "options": [
+      {
+        "id": "option-a-hardened-21mbp-se-broker",
+        "title": "Option A: Keep single 21mbp Secure Enclave broker with hardened autostart/watchdog (baseline)",
+        "gateClass": "b",
+        "gateRoute": "owner-one-step",
+        "requiresOwner": true,
+        "total": 110,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 4,
+            "weighted": 16,
+            "evidence": [
+              "Live read-only probe 2027-01-02T06:53Z of https://pds.yataverse.com/xrpc/_health returned brokers:0 despite autostart.log opening the broker window at 2027-01-01T21:44:26.889Z, leaving Episode 4 (sanpun-okure-004) blocked.",
+              "scripts/pds-signing-broker-autostart.mts starts one broker with --key-ref yataverse-pds-prod only, whereas scripts/pds-bot-post.mts spawns short-lived per-bot brokers with itonami-bot-*; watchdog cannot eliminate reboot/FileVault/sleep/hardware-loss outages."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "Zero DID, public key, or PDS schema change; scripts/pds-live-writes.mts disable and scripts/pds-signing-broker-autostart.mts off revert cleanly with pds/wrangler.jsonc writes=off config."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 5,
+            "weighted": 15,
+            "evidence": [
+              "Satisfies current west-manifest owner-gates-policy.mts rules 29/31 (host=21mbp) and ADR-0093 zero-export custody.",
+              "Does not implement ADR-0030 dango scoped delegation, ADR-0012 sovereign per-agent keyset recovery, Kagitaba hash-chained lease audit, or ADR-0062/0063/0066 L1 anchoring and BFT quorum upgrade path."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 8,
+            "weighted": 16,
+            "evidence": [
+              "Confined to 21mbp and owned pds.yataverse.com with no external contract or key export.",
+              "Residual blast radius: compromise of the 21mbp login session grants signing access across all 8 hosted key references simultaneously."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "Fewest moving parts: existing ops/keystore/se-p256.swift helper, LaunchAgent network.awai.yataverse-pds.signing-broker, and /usr/bin/lockf single-instance lock."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "$0/mo incremental cloud HSM/KMS license fee on already-owned sunk 21mbp hardware; capex amortization, power, and operator/agent outage-recovery hours remain unmeasured (conservative 9/10, not 10/10)."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "option-b-two-phase-l1-distributed-signing",
+        "title": "Option B: Two-phase L1 distributed PDS signing — Phase 1: scoped dango delegation + Kagitaba custody/audit envelope + MonItoAnchor.sol / Trusted Yataverse Sequencer (ADR-0062/0063/0066) with removable SignerAdapter; Phase 2: Inga BFT quorum + threshold ECDSA (t-of-n P-256/secp256k1) or quorum-gated enclave cluster with zero single-Mac SPOF",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 139,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 8,
+            "weighted": 32,
+            "evidence": [
+              "Phase 1 decouples policy/authorization/audit behind a removable SignerAdapter without rotating did:web:* keys, enabling replay-protected automated weekly Episode 4+ EN/JA posting once approved; Phase 2 eliminates the single-Mac brokers:0 SPOF.",
+              "Honest -2 deduction: examples/executive-ontology/quorum/ (AWAI-4781/AWAI-4798) only verified synthetic FROST-Ed25519; ATProto #atproto and worker/src/service-auth.mts require ES256 (P-256) or ES256K (secp256k1), so Phase 2 threshold ECDSA is not yet built."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "Phase 1 keeps all 8 existing public Multikeys intact (zero DID rotation) behind a reversible SignerAdapter feature flag; rollback restores se-p256 or runs pds-live-writes.mts disable.",
+              "Phase 2 uses ADR-0066 HeadAuthorityVerifier swap semantics and overlapping key-rotation verification windows before retiring old keyRefs."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 10,
+            "weighted": 30,
+            "evidence": [
+              "Aligns directly with ADR-0093 (zero export / Credential Cards), ADR-0012 (per-agent keyset sovereignty), ADR-0030 (dango IPLD delegation + S-expr caveats + separate-agent judge), vendored Kagitaba (VaultItemMetadata / SecretLeaseRequest / LedgerAuditEntry), ADR-0062 (MonItoAnchor.sol 7-stage pipeline), ADR-0063 (Persistent Actor), ADR-0066 (Phase 1 Trusted Sequencer -> Phase 2 Inga BFT quorum), and pds/src/keys.mts (ES256/ES256K Multikey)."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 9,
+            "weighted": 18,
+            "evidence": [
+              "Compromised worker/node cannot forge arbitrary posts: dango scope/expiry/rate-limit intersection, opHash/jti replay rejection, Kagitaba hash-chained audit, and fail-closed quorum halt (< t reachable refuses to sign with zero single-key fallback).",
+              "Phase 1 stays inside owned fleet and loopback Anvil 31337; live key rotation, west-manifest rules 29/31 host-constraint updates, and mainnet/testnet promotion remain strictly requiresOwner: true."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 5,
+            "weighted": 5,
+            "evidence": [
+              "More components to build and operate than Option A: SignerAdapter, dango revocation store, Kagitaba audit log, MonItoAnchor.sol anchoring, and later Phase 2 threshold ECDSA DKG ceremony across >= 3 independent physical hosts."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "$0/mo incremental cloud HSM/KMS vendor fee reusing already-owned fleet (21mbp, gad, Lab LAN Mac minis, existing Cloudflare Workers + Backblaze B2); hardware amortization, electricity, and Phase 2 DKG/ops hours remain unmeasured (conservative 9/10, not 10/10)."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "option-c-cloud-hsm-saas-kms",
+        "title": "Option C: Cloud HSM / external SaaS KMS custody (AWS CloudHSM hsm2m.medium HA or Google Cloud KMS HSM P-256)",
+        "gateClass": "c",
+        "gateRoute": "owner-one-step",
+        "requiresOwner": true,
+        "total": 70,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 6,
+            "weighted": 24,
+            "evidence": [
+              "Provides cloud-managed HA and native P-256 signing quickly, but still requires external IAM/contract approval, credential bootstrap, and does not deliver dango scoped delegation, Kagitaba audit chaining, or L1 receipt verification."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 4,
+            "weighted": 12,
+            "evidence": [
+              "Non-exportable SaaS HSM keys prevent extracting key material on exit; leaving requires rotating all 8 did:web:* #atproto keys, updating SIGNER_KEYS and SERVICE_AUTH_PDS_KEYS, and waiting out resolver caches (worker/src/service-auth.mts CACHE_MS=60000). Weak fit with AWAI-4546 free-exit non-lock-in."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 2,
+            "weighted": 6,
+            "evidence": [
+              "Conflicts with Green-Cross (ADR-2608130100), KOTOBA-262 (fail-closed on new external runtime dependencies), ADR-0012 (sovereign per-agent keysets vs single cloud IAM root), AWAI-4546 (non-lock-in), and current west-manifest rules 29/31 (host=21mbp)."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 5,
+            "weighted": 10,
+            "evidence": [
+              "Strong physical tamper protection in FIPS HSM, yet centralizes trust in one external vendor IAM root (account compromise or suspension affects all 8 bots simultaneously) and expands ADR-0093 credential surface with cloud API credentials."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 6,
+            "weighted": 6,
+            "evidence": [
+              "Offloads HSM hardware maintenance to vendor, while adding cloud IAM policies, PKCS#11/API adapters, VPC/network egress paths, secret rotation, and billing governance."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 4,
+            "weighted": 12,
+            "evidence": [
+              "Public list-price estimates retrieved 2027-01-02 (not live billing quotes; region/tax/network/ops excluded): Google Cloud KMS multi-tenant HSM P-256 is ~$2.50/mo per active key version (0-2,000 tier) plus ~$0.03/10k crypto ops (~$20-$22.50/mo for 8-9 active keys); AWS CloudHSM hsm2m.medium (hsm1.medium retired 2026) is ~$1.60/HSM-hr (~$2,336/mo for a 2-node HA cluster at 730 h/mo). Scored 4/10 reflecting modest multi-tenant KMS cost vs prohibitive dedicated HA cost relative to $0/mo incremental owned-fleet fee."
+            ]
+          }
+        ]
+      }
+    ],
+    "ranking": [
+      "option-b-two-phase-l1-distributed-signing",
+      "option-a-hardened-21mbp-se-broker",
+      "option-c-cloud-hsm-saas-kms"
+    ],
+    "winner": "option-b-two-phase-l1-distributed-signing",
+    "outcome": "hold",
+    "ownerReason": null,
+    "requiresOwner": true,
+    "autoExecute": false,
+    "ownerAsk": null,
+    "reasons": [
+      "hold: a score never lifts a hold (rope.decision=hold is not launch authority)"
+    ],
+    "inputsDigest": "8b4a1eaf64e55127d8acdacbf2739a647d663d637235466effc750daa2d8d417",
+    "evaluatedAt": "2027-01-02T06:55:44.708Z",
+    "authority": "assessment-only",
+    "proposalOnly": true,
+    "grantsAuthority": false
+  },
+  "recomputeCheck": {
+    "ok": true,
+    "mismatches": [],
+    "winner": "option-b-two-phase-l1-distributed-signing",
+    "inputsDigest": "8b4a1eaf64e55127d8acdacbf2739a647d663d637235466effc750daa2d8d417",
+    "inputsDigestValid": true
+  },
+  "hypotheticalNoHoldCheck": {
+    "note": "Diagnostic only — does NOT lift active owner hold (item:1912 e34843). Shows winner/outcome once hold is explicitly cleared; note live key rotation, west-manifest rules 29/31 host-constraint updates, and Phase 2 cutover remain separately requiresOwner: true.",
+    "winner": "option-b-two-phase-l1-distributed-signing",
+    "outcome": "agent-executes",
+    "requiresOwner": false,
+    "inputsDigest": "7c373e492d15d4593b44b0b9c97e64314b55ef84d6ee084513b9a7b7cc1028a0"
+  },
+  "sensitivityAnalysis": {
+    "criteriaSetV1NoCostMax130": {
+      "option-b-two-phase-l1-distributed-signing": 112,
+      "option-a-hardened-21mbp-se-broker": 83,
+      "option-c-cloud-hsm-saas-kms": 58
+    },
+    "costIntervalCaveat": "SaaS prices are public list-price estimates retrieved 2027-01-02 (no live billing quote). Owned-fleet capex amortization, electricity, and agent/operator incident-recovery hours are unmeasured (never zero-filled). Removing cost-performance entirely leaves Option B ahead by +29 points (112 vs 83 vs 58)."
+  },
+  "requiresOwnerClassification": {
+    "requiresOwner": true,
+    "activeHoldRef": "item:1912 event e34843 (2027-01-02T06:52Z): distributed signing migration design first, Episode 4 held",
+    "ownerGatesBeforeExecution": [
+      "Releasing or keeping Episode 4 hold (options E4-1 / E4-2 / E4-3)",
+      "Approving any 21mbp local broker start or single-shot signing window",
+      "Any #atproto DID key rotation or key migration across the 8 hosted accounts",
+      "Updating west-manifest owner-gates-policy.mts rules 29/31 (currently hardcoded host=21mbp) before Phase 2 off-host signing",
+      "Any testnet (202610090) / mainnet (261030) L1 deployment, external validators, or real-money fees (ADR-0066 PhasePromotionGate)",
+      "Any cloud HSM/KMS vendor contract or recurring billing (Option C only)"
+    ]
+  },
+  "proposalOnly": true,
+  "grantsAuthority": false
+}
