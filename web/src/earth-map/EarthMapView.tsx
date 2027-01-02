@@ -221,6 +221,11 @@ import {
   KESHIKI_L0_OVERLAY_DATA_ORIGIN,
 } from './keshiki-l0-fixture.mts';
 import {
+  buildSyntheticPopulationGlobeOverlay,
+  parseSyntheticPopulationOverlayParams,
+  type SynthPopCountryPoint,
+} from './synthetic-population-overlay.mts';
+import {
   buildDashedGreatCircleSegments,
   evaluateCosmicVertexWhatIf,
   parseVertexScenarioParam,
@@ -251,6 +256,7 @@ type SelectedEarthObject =
   | { kind: 'station'; id: string; data: OrbitalStationObject }
   | { kind: 'domain-entity'; id: string; data: L0DomainShardEntity }
   | { kind: 'hojin-point'; id: string; data: HojinOverlayPoint }
+  | { kind: 'synthpop-country'; id: string; data: SynthPopCountryPoint }
   | { kind: 'shijo-venue'; id: string; data: ShijoOverlayVenue }
   | { kind: 'shijo-country'; id: string; data: ShijoOverlayCountry }
   | { kind: 'keshiki-object'; id: string; data: KeshikiOverlayObjectNode }
@@ -626,6 +632,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     const raw = window.location.search + '&' + window.location.hash.replace(/^[#?]/, '');
     return /(?:[?&]|^)keshiki=1(?:&|$)|(?:[?&]|^)overlay=[^&]*keshiki/.test(raw);
   });
+  const [synthPopParams] = useState(() =>
+    typeof window !== 'undefined'
+      ? parseSyntheticPopulationOverlayParams(window.location.search, window.location.hash)
+      : { enabled: false, indicatorId: 'demo.population-total', year: '2024' },
+  );
   const [realtimeRefreshNonce, setRealtimeRefreshNonce] = useState<number>(0);
   const [realtimeState, setRealtimeState] = useState<RealtimeLoadState>({
     status: 'idle',
@@ -2060,6 +2071,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }),
     [isEarthScale, showKeshikiOverlay, activeScale, projection, theme, selected],
   );
+  const synthPopOverlay = useMemo(
+    () => buildSyntheticPopulationGlobeOverlay({
+      activeScale: isEarthScale ? 'L0-earth-surface' : activeScale,
+      enabled: synthPopParams.enabled,
+      indicatorId: synthPopParams.indicatorId,
+      year: synthPopParams.year,
+      projectionMode: projection,
+      theme,
+    }),
+    [isEarthScale, activeScale, synthPopParams, projection, theme],
+  );
 
   const activeSpaceWeatherLine = useMemo<string | null>(() => {
     if (activeScale !== 'earth-moon' && activeScale !== 'solar-system') return null;
@@ -2492,6 +2514,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       && selected.kind !== 'station'
       && selected.kind !== 'domain-entity'
       && selected.kind !== 'hojin-point'
+      && selected.kind !== 'synthpop-country'
       && selected.kind !== 'shijo-venue'
       && selected.kind !== 'shijo-country'
       && selected.kind !== 'keshiki-object'
@@ -3636,6 +3659,25 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
     }
 
+    // 8f-bis-2. AWAI-5056 Wave 4 Toggleable L0 Overlay: synthetic-population country aggregates (graded points, apex rids)
+    if (synthPopOverlay.active) {
+      for (const desc of synthPopOverlay.layers) {
+        if (desc.layerType === 'ScatterplotLayer' && ScatterplotLayer) {
+          built.push(new ScatterplotLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+            pickable: desc.pickable,
+            onClick: (info: { object?: unknown }) => {
+              if (!info.object) return;
+              const pt = info.object as SynthPopCountryPoint;
+              setSelected({ kind: 'synthpop-country', id: pt.pointId, data: pt });
+            },
+          }));
+        }
+      }
+    }
+
     // 8f-ter. AWAI-5209 Toggleable L0 Overlay: keshiki (lazy L0 imagery, default globe-3d, zero external tile APIs)
     if (keshikiImageryOverlay.active) {
       for (const desc of keshikiImageryOverlay.layers) {
@@ -3885,6 +3927,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     activeRealtimeData,
     activeDomainShardsData,
     hojinShijoOverlay,
+    synthPopOverlay,
     keshikiImageryOverlay,
     anchorEpochMs,
     vertexOpen,
@@ -4560,7 +4603,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                             ? ':realtime/OrbitalStation'
                             : selected.kind === 'domain-entity'
                               ? selected.data.domainKey + ' · ' + selected.data.entityType
-                              : selected.kind === 'hojin-point'
+                              : selected.kind === 'synthpop-country'
+                                ? 'synthetic-population · ' + selected.data.indicatorId
+                                : selected.kind === 'hojin-point'
                                 ? 'hojin-chishiki · ' + selected.data.entityKind
                                 : selected.kind === 'shijo-venue'
                                   ? 'shijo-chishiki · ' + selected.data.kind
@@ -4703,6 +4748,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Coord Precision</th><td>{selected.data.coordinatePrecision}</td></tr>
               <tr><th>License</th><td>{selected.data.license}</td></tr>
               <tr><th>Source Ref</th><td>{selected.data.sourceRef}</td></tr>
+            </>
+          ) : selected.kind === 'synthpop-country' ? (
+            <>
+              <tr><th>Domain</th><td>{'synthetic-population (' + selected.data.indicatorId + ')'}</td></tr>
+              <tr><th>Country</th><td>{selected.data.name + ' (' + selected.data.iso2 + ')'}</td></tr>
+              <tr><th>Value</th><td>{selected.data.value.toLocaleString('en-US') + ' ' + selected.data.unit + ' · ' + selected.data.year}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4) + ' (country centroid)'}</td></tr>
+              <tr><th>Aggregate RID</th><td title={selected.data.aggregateRid}>{selected.data.aggregateRid}</td></tr>
+              <tr><th>Epistemic</th><td>{selected.data.epistemicStatus}</td></tr>
             </>
           ) : selected.kind === 'hojin-point' ? (
             <>
