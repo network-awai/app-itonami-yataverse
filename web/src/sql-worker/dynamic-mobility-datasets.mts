@@ -271,3 +271,21 @@ export function materializeDynamicMobilitySqlTables(
     mobility_links,
   };
 }
+
+export function materializeStationRidershipFlowRows(
+  dynamicSnapshot?: DynamicMobilitySnapshotLike | null,
+): Array<Record<string, unknown>> {
+  if (!dynamicSnapshot || !Array.isArray(dynamicSnapshot.stationRidershipFlows)) return [];
+  return dynamicSnapshot.stationRidershipFlows
+    .filter((f) => f.kAnonymityMin >= 15 && f.individualTrackingForbidden === true)
+    .map((f) => ({
+      rid: f.rid,
+      station_name_ja: f.stationNameJa,
+      operator_rid: f.operatorRid,
+      daily_passengers_estimate: f.dailyPassengersEstimate,
+      peak_hour_share_pct: f.peakHourSharePct,
+      k_anonymity_min: f.kAnonymityMin,
+      individual_tracking_forbidden: f.individualTrackingForbidden,
+      epistemic_status: f.epistemicStatus,
+    }));
+}

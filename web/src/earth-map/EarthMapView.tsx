@@ -233,6 +233,25 @@ import {
 } from './cosmic-vertex-whatif.mts';
 import { TimelineBar } from './TimelineBar.js';
 import { evaluateVertexScenario, type VertexToggleId } from './vertex-scenario.mts';
+import {
+  createEmptyLivingMapExtensionRegistry,
+  type LivingMapExtensionRegistry,
+} from './living-map-contracts.mts';
+import {
+  LIVING_RIPPLE_DURATION_MS,
+  LIVING_RIPPLE_MAX_ACTIVE,
+  buildDottedTrackSegments,
+  buildPointClickSqlCell,
+  diffDynamicSnapshots,
+  diffRealtimeSnapshots,
+  evaluateActiveInkRipples,
+  extractRealtimeFeedFreshnessRows,
+  formatShortHeadChip,
+  isFeedFallback,
+  resolveFeedProvenance,
+  type ActiveInkRippleFrame,
+  type LivingRippleEvent,
+} from './living-map.mts';
 
 type MapPresetId = 'global-aviation-anchors' | 'japan-corridors' | 'domain-anchors' | 'all-airports';
 type SpatialFilterMode = 'all' | 'viewport' | 'radius';
@@ -497,6 +516,7 @@ function selectedCoords(sel: SelectedEarthObject | null): { lat: number; lon: nu
 export interface EarthMapViewProps {
   readonly adapter?: YataversePlatformAdapter;
   readonly onNavigateSpa?: (routeId: YataverseSpaRouteId) => void;
+  readonly livingExtensions?: LivingMapExtensionRegistry;
 }
 
 export function EarthMapView(props: EarthMapViewProps): ReactElement {
@@ -504,6 +524,37 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const theme = shell.theme;
   const isNight = theme === 'night';
   const apiBaseUrl = props.adapter?.apiBaseUrl ?? '';
+  const livingExtensions = props.livingExtensions ?? createEmptyLivingMapExtensionRegistry();
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  const [livingPulseEnabled, setLivingPulseEnabled] = useState<boolean>(() =>
+    !(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false),
+  );
+  const [nowLocked, setNowLocked] = useState<boolean>(true);
+  const [freshnessMatrixOpen, setFreshnessMatrixOpen] = useState<boolean>(true);
+  const [livingClockMs, setLivingClockMs] = useState<number>(() => Date.now());
+  const [livingDelta, setLivingDelta] = useState<{
+    readonly added: number;
+    readonly updated: number;
+    readonly head: string | null;
+    readonly lastChangedFeeds: readonly string[];
+    readonly ripples: readonly LivingRippleEvent[];
+  }>({ added: 0, updated: 0, head: null, lastChangedFeeds: [], ripples: [] });
+  const [dynamicDelta, setDynamicDelta] = useState<{
+    readonly added: number;
+    readonly updated: number;
+    readonly head: string | null;
+  }>({ added: 0, updated: 0, head: null });
+  const [dynamicRefreshNonce, setDynamicRefreshNonce] = useState<number>(0);
+  const prevRealtimeRef = useRef<LoadedRealtimeTelemetry | null>(null);
+  const prevDynamicRef = useRef<DynamicSnapshotApiResponse | null>(null);
+  const flashClearTimerRef = useRef<number | null>(null);
+  const lastSyncedSqlTargetRef = useRef<string | null>(null);
 
   const [activeScaleBand, setActiveScaleBand] = useState<SeamlessScaleBandId>(() =>
     typeof window !== 'undefined'
@@ -1309,6 +1360,63 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => window.removeEventListener('keydown', onKey);
   }, [layersOpen, sqlOpen, vertexOpen, selectedCosmic]);
 
+  // Respect OS prefers-reduced-motion preference dynamically.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setReducedMotion(e.matches);
+      if (e.matches) setLivingPulseEnabled(false);
+    };
+    setReducedMotion(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    return undefined;
+  }, []);
+
+  // Calm throttled (~15 fps) animation clock strictly on L0 realtime when living motion is active.
+  useEffect(() => {
+    const active = isEarthScale && temporalLayer === 'realtime' && livingPulseEnabled && !reducedMotion;
+    if (!active || typeof requestAnimationFrame === 'undefined') return;
+    let rafId = 0;
+    let lastEmit = 0;
+    const tick = (ts: number) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      if (ts - lastEmit >= 66) {
+        lastEmit = ts;
+        setLivingClockMs(Date.now());
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isEarthScale, temporalLayer, livingPulseEnabled, reducedMotion]);
+
+  // Calm 60s background refresh strictly for active live surfaces while NOW-locked and visible.
+  useEffect(() => {
+    if (!livingPulseEnabled || !nowLocked || reducedMotion || typeof window === 'undefined') return;
+    const wantsRt = isEarthScale && temporalLayer === 'realtime';
+    const wantsTokyo = isDynamicBandActive && activeRegionId === 'jp-tokyo-marunouchi';
+    if (!wantsRt && !wantsTokyo) return;
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (wantsRt) setRealtimeRefreshNonce((n) => n + 1);
+      else if (wantsTokyo) setDynamicRefreshNonce((n) => n + 1);
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [livingPulseEnabled, nowLocked, reducedMotion, isEarthScale, temporalLayer, isDynamicBandActive, activeRegionId]);
+
+  useEffect(() => () => {
+    if (flashClearTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(flashClearTimerRef.current);
+    }
+  }, []);
+
   // STRICTLY lazy-load real-time telemetry ONLY when L0 layer==='realtime', OR L1/L2 space weather.
   // L0 Aviation/Lineage/Forecast/GeoTime/Domains and L3/L4 perform ZERO realtime fetches.
   useEffect(() => {
@@ -1330,6 +1438,27 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       .then((res) => {
         if (res.url) fetchedRealtimeUrlsRef.current.add(res.url);
         if (!cancelled) {
+          const nowMs = Date.now();
+          const diff = diffRealtimeSnapshots(prevRealtimeRef.current, res, nowMs);
+          prevRealtimeRef.current = res;
+          setLivingClockMs(nowMs);
+          setLivingDelta((prev) => {
+            const activeOld = prev.ripples.filter((rp) => nowMs - rp.bornAtMs < LIVING_RIPPLE_DURATION_MS);
+            const mergedRipples = [...activeOld, ...diff.ripples].slice(-LIVING_RIPPLE_MAX_ACTIVE);
+            return {
+              added: diff.initialLoad ? 0 : prev.added + diff.addedIds.length,
+              updated: diff.initialLoad ? 0 : prev.updated + diff.updatedIds.length,
+              head: diff.currentHead,
+              lastChangedFeeds: diff.changedFeedIds,
+              ripples: mergedRipples,
+            };
+          });
+          if (diff.changedFeedIds.length > 0 && typeof window !== 'undefined') {
+            if (flashClearTimerRef.current !== null) window.clearTimeout(flashClearTimerRef.current);
+            flashClearTimerRef.current = window.setTimeout(() => {
+              setLivingDelta((prev) => (prev.lastChangedFeeds.length > 0 ? { ...prev, lastChangedFeeds: [] } : prev));
+            }, 1200);
+          }
           setRealtimeState({ status: 'ready', data: res, error: null });
         }
       })
@@ -1450,10 +1579,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   // STRICTLY lazy-load live JMA + dynamic urban/mobility snapshot ONLY in Tokyo L-1.5..L-3 (ZERO fetches on L0..L4 or non-Tokyo cities!).
   useEffect(() => {
     if (!isDynamicBandActive || activeRegionId !== 'jp-tokyo-marunouchi') return;
-    if (dynamicSnapshotFetchedRef.current) return;
+    if (dynamicSnapshotFetchedRef.current && dynamicRefreshNonce === 0) return;
     let cancelled = false;
-    setDynamicSnapshotStatus('loading');
-    void loadDynamicMobilitySnapshot({ baseUrl: apiBaseUrl, mode: 'live' })
+    const isRefresh = dynamicSnapshotFetchedRef.current && dynamicRefreshNonce > 0;
+    if (!isRefresh) setDynamicSnapshotStatus('loading');
+    void loadDynamicMobilitySnapshot({ baseUrl: apiBaseUrl, mode: 'live', forceRefresh: isRefresh })
       .then((snap) => {
         globalLoadedRegionIdsRef.current.add('jp-tokyo-marunouchi');
         if (!dynamicSnapshotFetchedRef.current) {
@@ -1461,15 +1591,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           subEarthFetchCountRef.current += 1;
         }
         if (!cancelled) {
+          const diff = diffDynamicSnapshots(prevDynamicRef.current, snap, Date.now());
+          prevDynamicRef.current = snap;
+          setDynamicDelta((prev) => ({
+            added: diff.initialLoad ? 0 : prev.added + diff.addedCount,
+            updated: diff.initialLoad ? 0 : prev.updated + diff.updatedCount,
+            head: diff.currentHead,
+          }));
           setDynamicSnapshot(snap);
           setDynamicSnapshotStatus('ready');
         }
       })
       .catch(() => {
-        if (!cancelled) setDynamicSnapshotStatus('error');
+        if (!cancelled && !isRefresh) setDynamicSnapshotStatus('error');
       });
     return () => { cancelled = true; };
-  }, [isDynamicBandActive, activeRegionId, apiBaseUrl]);
+  }, [isDynamicBandActive, activeRegionId, apiBaseUrl, dynamicRefreshNonce]);
 
   // STRICTLY lazy-load Tokyo 1.2 KiB buildings-index ONLY when Tokyo is active at L-2..L-4.
   useEffect(() => {
@@ -2176,6 +2313,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     activeScale,
     activeCosmicScenarioId,
     activeRealtimeData,
+    livingClockMs,
+    livingDelta.ripples,
+    livingPulseEnabled,
+    reducedMotion,
     activeDomainShardsData,
     seismicRadiusKm,
     selected,
@@ -2272,6 +2413,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       realtimeUrls: [...fetchedRealtimeUrlsRef.current],
       realtimeFreshness: activeRealtimeData?.freshness ?? null,
       realtimeObservedAt: activeRealtimeData?.observedAt ?? null,
+      realtimeLiveObservedAt: activeRealtimeData?.liveObservedAt ?? null,
+      realtimeLiveFeedCount: activeRealtimeData?.liveFeedCount ?? 0,
+      realtimeFallbackFeedCount: activeRealtimeData?.fallbackFeedCount ?? 0,
+      realtimeHead: livingDelta.head,
+      realtimeDeltaAdded: livingDelta.added,
+      realtimeDeltaUpdated: livingDelta.updated,
+      livingPulseEnabled,
+      livingReducedMotion: reducedMotion,
+      livingNowLocked: nowLocked,
+      livingBotHookEnabled: Boolean(livingExtensions.botStream?.enabled),
+      livingLatentHookEnabled: Boolean(livingExtensions.latentForecast?.enabled),
       realtimeObjectCount: activeRealtimeData?.objectCount ?? 0,
       realtimeLinkCount: activeRealtimeData?.linkCount ?? 0,
       realtimeSourceStatuses: activeRealtimeData?.sources ?? [],
@@ -2419,6 +2571,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     realtimeState.status,
     domainShardsState.status,
     activeRealtimeData,
+    livingClockMs,
+    livingDelta.ripples,
+    livingPulseEnabled,
+    reducedMotion,
     activeDomainShardsData,
     subEarthGeoState,
     subEarthGraphState,
@@ -3216,11 +3372,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }
 
     // 8e. Live Real-Time Ontology Layer (USGS Seismic, NASA EONET, CelesTrak Stations, Hub Links)
+    // Visually separates pinned-fallback tracks (ochre dotted + "(補完)") from solid live feeds
+    // and adds calm breathing halos + expanding ink ripples on diff updates.
     if (temporalLayer === 'realtime' && activeRealtimeData) {
       const quakes = activeRealtimeData.seismicEvents;
       const eonets = activeRealtimeData.earthEvents;
       const stations = activeRealtimeData.orbitalStations;
       const featuredStations = stations.slice(0, 6);
+      const usgsFallback = isFeedFallback(activeRealtimeData.sources, 'usgs-earthquakes');
+      const eonetFallback = isFeedFallback(activeRealtimeData.sources, 'nasa-eonet');
+      const celestrakFallback = isFeedFallback(activeRealtimeData.sources, 'celestrak-stations');
+      const motionOn = livingPulseEnabled && !reducedMotion;
 
       if (ArcLayer) {
         const hubArcs: Array<{
@@ -3230,18 +3392,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           toLon: number;
           toLat: number;
           kind: 'seismic' | 'eonet' | 'station';
+          isFallback: boolean;
         }> = [];
         for (const q of quakes.slice(0, 14)) {
           const hub = REALTIME_HUB_BY_ID.get(q.nearestHubId);
-          if (hub) hubArcs.push({ id: q.id, fromLon: q.lon, fromLat: q.lat, toLon: hub.lon, toLat: hub.lat, kind: 'seismic' });
+          if (hub) hubArcs.push({ id: q.id, fromLon: q.lon, fromLat: q.lat, toLon: hub.lon, toLat: hub.lat, kind: 'seismic', isFallback: usgsFallback });
         }
         for (const ev of eonets.slice(0, 10)) {
           const hub = REALTIME_HUB_BY_ID.get(ev.nearestHubId);
-          if (hub) hubArcs.push({ id: ev.id, fromLon: ev.lon, fromLat: ev.lat, toLon: hub.lon, toLat: hub.lat, kind: 'eonet' });
+          if (hub) hubArcs.push({ id: ev.id, fromLon: ev.lon, fromLat: ev.lat, toLon: hub.lon, toLat: hub.lat, kind: 'eonet', isFallback: eonetFallback });
         }
         for (const st of featuredStations.slice(0, 2)) {
           const hub = REALTIME_HUB_BY_ID.get(st.nearestHubId);
-          if (hub) hubArcs.push({ id: st.id, fromLon: st.lon, fromLat: st.lat, toLon: hub.lon, toLat: hub.lat, kind: 'station' });
+          if (hub) hubArcs.push({ id: st.id, fromLon: st.lon, fromLat: st.lat, toLon: hub.lon, toLat: hub.lat, kind: 'station', isFallback: celestrakFallback });
         }
         if (hubArcs.length > 0) {
           built.push(new ArcLayer({
@@ -3252,12 +3415,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getHeight: projection === 'globe' ? 0.14 : 0.22,
             getSourcePosition: (a: { fromLon: number; fromLat: number }) => [a.fromLon, a.fromLat],
             getTargetPosition: (a: { toLon: number; toLat: number }) => [a.toLon, a.toLat],
-            getSourceColor: (a: { kind: string }) =>
-              a.kind === 'seismic'
-                ? (isNight ? [249, 115, 22, 105] : [185, 56, 21, 90])
-                : a.kind === 'eonet'
-                  ? (isNight ? [251, 191, 36, 95] : [180, 83, 9, 85])
-                  : (isNight ? [96, 165, 250, 125] : [29, 78, 216, 110]),
+            getSourceColor: (a: { kind: string; isFallback: boolean }) =>
+              a.isFallback
+                ? (isNight ? [217, 160, 74, 92] : [156, 107, 31, 88])
+                : a.kind === 'seismic'
+                  ? (isNight ? [249, 115, 22, 105] : [185, 56, 21, 90])
+                  : a.kind === 'eonet'
+                    ? (isNight ? [251, 191, 36, 95] : [180, 83, 9, 85])
+                    : (isNight ? [96, 165, 250, 125] : [29, 78, 216, 110]),
             getTargetColor: isNight ? [148, 163, 184, 55] : [87, 83, 78, 55],
             getWidth: 1.0,
             widthUnits: 'pixels',
@@ -3271,12 +3436,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         for (const st of stations.filter((s) => s.noradCatId === 25544 || s.noradCatId === 48274)) {
           const segs = computeOrbitalGroundTrack(st, anchorEpochMs, 42, 3);
           for (let i = 0; i < segs.length; i += 1) {
-            trackSegments.push({
-              id: st.id + '-seg-' + i,
-              path: projection === 'globe'
-                ? segs[i]!.map(([lon, lat]) => [lon, lat, 55_000] as [number, number, number])
-                : segs[i]!,
-            });
+            const rawPath: Array<[number, number] | [number, number, number]> = projection === 'globe'
+              ? segs[i]!.map(([lon, lat]) => [lon, lat, 55_000] as [number, number, number])
+              : segs[i]!;
+            if (celestrakFallback) {
+              const dotted = buildDottedTrackSegments(rawPath, 2);
+              for (let j = 0; j < dotted.length; j += 1) {
+                trackSegments.push({ id: st.id + '-fb-' + i + '-' + j, path: dotted[j]! });
+              }
+            } else {
+              trackSegments.push({ id: st.id + '-seg-' + i, path: rawPath });
+            }
           }
         }
         if (trackSegments.length > 0) {
@@ -3284,8 +3454,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             id: 'earth-realtime-station-tracks',
             data: trackSegments,
             getPath: (d: { path: Array<[number, number] | [number, number, number]> }) => d.path,
-            getColor: isNight ? [96, 165, 250, 165] : [29, 78, 216, 150],
-            getWidth: 1.6,
+            getColor: celestrakFallback
+              ? (isNight ? [217, 160, 74, 195] : [156, 107, 31, 185])
+              : (isNight ? [96, 165, 250, 165] : [29, 78, 216, 150]),
+            getWidth: celestrakFallback ? 1.45 : 1.6,
             widthUnits: 'pixels',
             pickable: false,
           }));
@@ -3293,6 +3465,55 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
 
       if (ScatterplotLayer) {
+        if (quakes.length > 0 && motionOn && !usgsFallback) {
+          const phaseSec = livingClockMs / 1000;
+          built.push(new ScatterplotLayer({
+            id: 'earth-living-breathing-halos',
+            data: quakes,
+            getPosition: (q: SeismicEventObject) => [q.lon, q.lat],
+            radiusUnits: 'pixels',
+            getRadius: (q: SeismicEventObject) => {
+              const baseR = Math.max(7, Math.min(20, (q.magnitude - 1.5) * 3.8));
+              const beat = (Math.sin(phaseSec * 2.1 + q.lon * 0.25) + 1) * 0.5;
+              return baseR + 2.5 + beat * 5.2;
+            },
+            filled: false,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.0,
+            getLineColor: (q: SeismicEventObject) => {
+              const beat = (Math.sin(phaseSec * 2.1 + q.lon * 0.25) + 1) * 0.5;
+              const alpha = Math.round(40 + (1 - beat) * 78);
+              return isNight ? [249, 115, 22, alpha] : [181, 71, 47, alpha];
+            },
+            pickable: false,
+            updateTriggers: { getRadius: [livingClockMs], getLineColor: [livingClockMs, isNight] },
+          }));
+        }
+
+        if (motionOn && livingDelta.ripples.length > 0) {
+          const activeRipples = evaluateActiveInkRipples(livingDelta.ripples, livingClockMs);
+          if (activeRipples.length > 0) {
+            built.push(new ScatterplotLayer({
+              id: 'earth-living-ink-ripples',
+              data: activeRipples,
+              getPosition: (rp: ActiveInkRippleFrame) => [rp.lon, rp.lat],
+              radiusUnits: 'pixels',
+              getRadius: (rp: ActiveInkRippleFrame) => rp.radiusPx,
+              filled: false,
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 1.8,
+              getLineColor: (rp: ActiveInkRippleFrame) =>
+                rp.kind === 'added'
+                  ? (isNight ? [249, 115, 22, rp.alpha] : [181, 71, 47, rp.alpha])
+                  : (isNight ? [125, 211, 252, rp.alpha] : [44, 95, 124, rp.alpha]),
+              pickable: false,
+              updateTriggers: { getRadius: [livingClockMs], getLineColor: [livingClockMs, isNight] },
+            }));
+          }
+        }
+
         if (quakes.length > 0) {
           built.push(new ScatterplotLayer({
             id: 'earth-realtime-seismic-rings',
@@ -3304,8 +3525,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             stroked: true,
             lineWidthUnits: 'pixels',
             getLineWidth: (q: SeismicEventObject) => (selected?.id === q.id ? 2.5 : 1.5),
-            getFillColor: isNight ? [249, 115, 22, 42] : [185, 56, 21, 32],
-            getLineColor: isNight ? [249, 115, 22, 235] : [185, 56, 21, 225],
+            getFillColor: usgsFallback
+              ? (isNight ? [217, 160, 74, 34] : [156, 107, 31, 28])
+              : (isNight ? [249, 115, 22, 42] : [185, 56, 21, 32]),
+            getLineColor: usgsFallback
+              ? (isNight ? [217, 160, 74, 215] : [156, 107, 31, 215])
+              : (isNight ? [249, 115, 22, 235] : [185, 56, 21, 225]),
             pickable: true,
             onClick: (info: { object?: SeismicEventObject }) => {
               if (info.object) setSelected({ kind: 'seismic', id: info.object.id, data: info.object });
@@ -3317,7 +3542,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getPosition: (q: SeismicEventObject) => [q.lon, q.lat],
             radiusUnits: 'pixels',
             getRadius: (q: SeismicEventObject) => Math.max(2.6, Math.min(6.2, q.magnitude * 0.95)),
-            getFillColor: isNight ? [249, 115, 22, 248] : [185, 56, 21, 245],
+            getFillColor: usgsFallback
+              ? (isNight ? [217, 160, 74, 230] : [156, 107, 31, 235])
+              : (isNight ? [249, 115, 22, 248] : [185, 56, 21, 245]),
             pickable: false,
           }));
         }
@@ -3329,7 +3556,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getPosition: (ev: EarthEventObject) => [ev.lon, ev.lat],
             radiusUnits: 'pixels',
             getRadius: (ev: EarthEventObject) => (selected?.id === ev.id ? 9.0 : 5.4),
-            getFillColor: isNight ? [251, 191, 36, 220] : [180, 83, 9, 220],
+            getFillColor: eonetFallback
+              ? (isNight ? [217, 160, 74, 195] : [156, 107, 31, 195])
+              : (isNight ? [251, 191, 36, 220] : [180, 83, 9, 220]),
             stroked: true,
             lineWidthUnits: 'pixels',
             getLineWidth: 1.3,
@@ -3349,11 +3578,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               projection === 'globe' ? [st.lon, st.lat, 55_000] : [st.lon, st.lat],
             radiusUnits: 'pixels',
             getRadius: (st: OrbitalStationObject) => (st.noradCatId === 25544 || st.noradCatId === 48274 ? 13 : 8),
-            getFillColor: isNight ? [96, 165, 250, 56] : [29, 78, 216, 40],
+            getFillColor: celestrakFallback
+              ? (isNight ? [217, 160, 74, 48] : [156, 107, 31, 38])
+              : (isNight ? [96, 165, 250, 56] : [29, 78, 216, 40]),
             stroked: true,
             lineWidthUnits: 'pixels',
             getLineWidth: 1.3,
-            getLineColor: isNight ? [96, 165, 250, 230] : [29, 78, 216, 220],
+            getLineColor: celestrakFallback
+              ? (isNight ? [217, 160, 74, 220] : [156, 107, 31, 215])
+              : (isNight ? [96, 165, 250, 230] : [29, 78, 216, 220]),
             pickable: false,
           }));
           built.push(new ScatterplotLayer({
@@ -3364,7 +3597,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             radiusUnits: 'pixels',
             getRadius: (st: OrbitalStationObject) =>
               selected?.id === st.id ? 8.5 : (st.noradCatId === 25544 || st.noradCatId === 48274 ? 6.0 : 4.2),
-            getFillColor: isNight ? [129, 140, 248, 250] : [67, 56, 202, 245],
+            getFillColor: celestrakFallback
+              ? (isNight ? [217, 160, 74, 235] : [156, 107, 31, 235])
+              : (isNight ? [129, 140, 248, 250] : [67, 56, 202, 245]),
             stroked: true,
             lineWidthUnits: 'pixels',
             getLineWidth: 1.4,
@@ -3441,8 +3676,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             st.lon,
             st.lat,
             60_000,
-            shortName + ' · ' + Math.round(st.altitudeKm) + 'km',
-            isNight ? [147, 197, 253, 250] : [30, 58, 138, 250],
+            shortName + ' · ' + Math.round(st.altitudeKm) + 'km' + (celestrakFallback ? ' (補完)' : ''),
+            celestrakFallback
+              ? (isNight ? [252, 211, 77, 245] : [122, 82, 19, 250])
+              : (isNight ? [147, 197, 253, 250] : [30, 58, 138, 250]),
             15,
             12,
           );
@@ -3925,6 +4162,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     forecastState,
     geotimeTracks,
     activeRealtimeData,
+    livingClockMs,
+    livingDelta.ripples,
+    livingPulseEnabled,
+    reducedMotion,
     activeDomainShardsData,
     hojinShijoOverlay,
     synthPopOverlay,
@@ -4295,6 +4536,101 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     </aside>
   ) : null;
 
+  const activeLivingSqlCell = useMemo(() => {
+    if (isEarthScale && selected) {
+      const sources = activeRealtimeData?.sources ?? [];
+      if (selected.kind === 'seismic') {
+        return buildPointClickSqlCell({
+          kind: 'seismic',
+          id: selected.data.id,
+          title: selected.data.title,
+          sources,
+        });
+      }
+      if (selected.kind === 'eonet') {
+        return buildPointClickSqlCell({
+          kind: 'eonet',
+          id: selected.data.id,
+          title: selected.data.title,
+          sources,
+        });
+      }
+      if (selected.kind === 'station') {
+        return buildPointClickSqlCell({
+          kind: 'station',
+          id: selected.data.id,
+          name: selected.data.name,
+          epoch: selected.data.epoch,
+          sources,
+        });
+      }
+      return null;
+    }
+    if (isSubEarthScale && focusedSubEarthRid && activeRegionId === 'jp-tokyo-marunouchi') {
+      const ep = (subEarthTraversal?.root.epistemicStatus ?? subEarthSelectedMeta?.streetObj?.epistemicStatus) === 'hypothesis'
+        ? 'hypothesis' as const
+        : 'observed' as const;
+      return buildPointClickSqlCell({
+        kind: 'sub-earth',
+        rid: focusedSubEarthRid,
+        label: subEarthTraversal?.root.labelJa ?? subEarthSelectedMeta?.label ?? focusedSubEarthRid,
+        epistemicStatus: ep,
+        dynamicFreshness: dynamicSnapshot?.freshness ?? null,
+      });
+    }
+    return null;
+  }, [isEarthScale, selected, activeRealtimeData, isSubEarthScale, focusedSubEarthRid, activeRegionId, subEarthTraversal, subEarthSelectedMeta, dynamicSnapshot?.freshness]);
+
+  // Keep SQL drawer text synchronized when clicking a new point (never overwrites manual edits).
+  useEffect(() => {
+    if (!activeLivingSqlCell) {
+      lastSyncedSqlTargetRef.current = null;
+      return;
+    }
+    if (lastSyncedSqlTargetRef.current === activeLivingSqlCell.rid) return;
+    lastSyncedSqlTargetRef.current = activeLivingSqlCell.rid;
+    setSqlText(activeLivingSqlCell.sql);
+    if (sqlOpen) {
+      runClientSql(activeLivingSqlCell.sql);
+    }
+  }, [activeLivingSqlCell, sqlOpen, runClientSql]);
+
+  const livingSqlCellView = activeLivingSqlCell ? (
+    <section className="yv-living-sql-cell" data-testid="living-sql-delta-cell" aria-label="Ontology SQL delta cell">
+      <div className="yv-living-sql-head">
+        <span>Ontology SQL 差分セル</span>
+        <span
+          className={
+            activeLivingSqlCell.provenance === 'pinned-fallback'
+              ? 'yv-living-prov-badge yv-living-prov-fallback'
+              : activeLivingSqlCell.provenance === 'hypothesis'
+                ? 'yv-living-prov-badge yv-living-prov-hypothesis'
+                : 'yv-living-prov-badge'
+          }
+          data-testid="living-sql-provenance"
+        >
+          {activeLivingSqlCell.provenanceLabel}
+        </span>
+      </div>
+      <pre className="yv-living-sql-pre">{activeLivingSqlCell.sql}</pre>
+      <div className="yv-living-sql-meta">
+        <span>{activeLivingSqlCell.note} · 0 server SQL calls</span>
+        <button
+          type="button"
+          className="yv-earth-link-chip"
+          data-testid="living-sql-run-btn"
+          onClick={() => {
+            setSqlText(activeLivingSqlCell.sql);
+            setSqlOpen(true);
+            runClientSql(activeLivingSqlCell.sql);
+          }}
+        >
+          {'SQL 実行 ▷'}
+        </button>
+      </div>
+    </section>
+  ) : null;
+
   const subEarthObjectView = fallback195Card ? fallback195Card : bimDrawerVisible ? (
     <BuildingBimDrawer
       pack={activeBimPack}
@@ -4499,7 +4835,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           href={subEarthTraversal?.wikiUrl
             ? subEarthTraversal.wikiUrl
             : '/wiki?domain=' + (
-                /vehicle|weather|flow-mesh|ug-|event-|traffic-|recall-/.test(focusedSubEarthRid)
+                /vehicle|weather|flow-mesh|ridership-|ug-|event-|traffic-|recall-/.test(focusedSubEarthRid)
                   ? 'tokyo-dynamic-mobility'
                   : 'tokyo-station-twin'
               ) + '&rid=' + encodeURIComponent(focusedSubEarthRid)}
@@ -4507,6 +4843,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           {'Open in Object Wiki →'}
         </a>
       </div>
+      {livingSqlCellView}
     </aside>
   ) : null;
 
@@ -4716,7 +5053,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
               <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
               <tr><th>Occurred At</th><td>{selected.data.occurredAt.slice(0, 19) + 'Z'}</td></tr>
-              <tr><th>Freshness</th><td>{activeRealtimeData?.freshness ?? 'live-edge-collected'}</td></tr>
+              <tr><th>Provenance</th><td>{resolveFeedProvenance(activeRealtimeData?.sources ?? [], 'usgs-earthquakes') === 'pinned-fallback' ? 'pinned-fallback (補完)' : 'observed (live)'}</td></tr>
               <tr><th>License</th><td>{selected.data.license}</td></tr>
             </>
           ) : selected.kind === 'eonet' ? (
@@ -4726,7 +5063,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Magnitude</th><td>{selected.data.magnitudeValue !== null ? `${selected.data.magnitudeValue} ${selected.data.magnitudeUnit ?? ''}` : '—'}</td></tr>
               <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
               <tr><th>Observed At</th><td>{selected.data.eventDate.slice(0, 19) + 'Z'}</td></tr>
-              <tr><th>Freshness</th><td>{activeRealtimeData?.freshness ?? 'live-edge-collected'}</td></tr>
+              <tr><th>Provenance</th><td>{resolveFeedProvenance(activeRealtimeData?.sources ?? [], 'nasa-eonet') === 'pinned-fallback' ? 'pinned-fallback (補完)' : 'observed (live)'}</td></tr>
               <tr><th>License</th><td>{selected.data.license}</td></tr>
             </>
           ) : selected.kind === 'station' ? (
@@ -4736,6 +5073,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Altitude</th><td>{selected.data.altitudeKm.toFixed(1) + ' km'}</td></tr>
               <tr><th>Velocity</th><td>{selected.data.velocityKmS.toFixed(3) + ' km/s · T=' + selected.data.periodMinutes.toFixed(1) + 'm'}</td></tr>
               <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
+              <tr><th>Provenance</th><td>{resolveFeedProvenance(activeRealtimeData?.sources ?? [], 'celestrak-stations') === 'pinned-fallback' ? `pinned-fallback (補完 · ${selected.data.epoch.slice(0, 10)})` : 'observed (live)'}</td></tr>
               <tr><th>Propagated At</th><td>{selected.data.propagatedAt.slice(0, 19) + 'Z'}</td></tr>
               <tr><th>License</th><td>{selected.data.license}</td></tr>
             </>
@@ -4908,6 +5246,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           {'Open in Object Wiki →'}
         </a>
       </div>
+      {livingSqlCellView}
     </aside>
   ) : null;
 
@@ -5553,6 +5892,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               {label}
             </button>
           ))}
+          <span className="yv-temporal-sep" aria-hidden="true" />
+          <span className="yv-living-tokyo-delta" data-testid="tokyo-living-delta-chip">
+            <span>{'HEAD ' + formatShortHeadChip(dynamicDelta.head)}</span>
+            <span className="yv-living-delta-chip">{'+' + dynamicDelta.added + ' / ~' + dynamicDelta.updated}</span>
+          </span>
+          <button
+            type="button"
+            className="yv-temporal-epoch-chip"
+            data-testid="tokyo-refresh-btn"
+            onClick={() => setDynamicRefreshNonce((n) => n + 1)}
+          >
+            {'↻'}
+          </button>
         </div>
       ) : null}
 
@@ -5664,18 +6016,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                     className={
                       activeRealtimeData.freshness === 'live-edge-collected'
                         ? 'yv-realtime-live-badge'
-                        : 'yv-realtime-live-badge yv-realtime-live-badge-partial'
+                        : activeRealtimeData.liveFeedCount > 0
+                          ? 'yv-realtime-live-badge yv-realtime-live-badge-ok-partial'
+                          : 'yv-realtime-live-badge yv-realtime-live-badge-fallback'
                     }
                     data-testid="realtime-freshness-badge"
                   >
                     {activeRealtimeData.freshness === 'live-edge-collected'
-                      ? 'LIVE'
-                      : activeRealtimeData.freshness === 'partial-live-with-ipfs-fallback'
-                        ? 'PARTIAL · IPFS'
+                      ? `LIVE · ${activeRealtimeData.liveFeedCount}/${activeRealtimeData.sources.length || 4}`
+                      : activeRealtimeData.liveFeedCount > 0
+                        ? `LIVE ${activeRealtimeData.liveFeedCount}/${activeRealtimeData.sources.length || 4} · ${activeRealtimeData.fallbackFeedCount} 補完`
                         : 'PINNED · IPFS'}
                   </span>
                   <span className="yv-temporal-count" data-testid="realtime-telemetry-strip">
-                    {(activeRealtimeData.observedAt ? activeRealtimeData.observedAt.slice(11, 16) + 'Z · ' : '')
+                    {((activeRealtimeData.liveObservedAt ?? activeRealtimeData.observedAt)
+                      ? (activeRealtimeData.liveObservedAt ?? activeRealtimeData.observedAt)!.slice(11, 16) + 'Z · '
+                      : '')
                       + (activeRealtimeData.spaceWeather
                         ? 'Kp ' + (activeRealtimeData.spaceWeather.kpIndex !== null ? activeRealtimeData.spaceWeather.kpIndex.toFixed(1) : '—')
                           + ' ' + activeRealtimeData.spaceWeather.gScale
@@ -5686,7 +6042,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                         : '')
                       + 'USGS ' + activeRealtimeData.seismicEvents.length
                       + ' · EONET ' + activeRealtimeData.earthEvents.length
-                      + ' · Stn ' + activeRealtimeData.orbitalStations.length}
+                      + ' · Stn ' + activeRealtimeData.orbitalStations.length
+                      + (isFeedFallback(activeRealtimeData.sources, 'celestrak-stations') ? ' (補完)' : '')}
                   </span>
                 </>
               ) : (
@@ -5822,10 +6179,85 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         <div className="yv-temporal-legend-pill" data-testid="realtime-legend-pill">
           <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>◎ USGS Seismic</span>
           <span style={{ color: isNight ? '#fbbf24' : '#b45309', fontWeight: 700 }}>● NASA EONET</span>
-          <span style={{ color: isNight ? '#93c5fd' : '#4338ca', fontWeight: 700 }}>● Orbital Stations</span>
+          <span style={{ color: activeRealtimeData && isFeedFallback(activeRealtimeData.sources, 'celestrak-stations') ? (isNight ? '#fcd34d' : '#7a5213') : (isNight ? '#93c5fd' : '#4338ca'), fontWeight: 700 }}>
+            {activeRealtimeData && isFeedFallback(activeRealtimeData.sources, 'celestrak-stations') ? '··· 補完軌道' : '● Orbital Stations'}
+          </span>
           <span style={{ color: 'var(--yv-muted, #57534e)' }}>same-origin · 0 external hosts</span>
         </div>
       ) : null}
+      {!vertexOpen && isEarthScale && temporalLayer === 'realtime' && activeRealtimeData ? (() => {
+        const feedRows = extractRealtimeFeedFreshnessRows(activeRealtimeData.sources, livingClockMs);
+        const pulseLive = livingPulseEnabled && !reducedMotion && activeRealtimeData.liveFeedCount > 0;
+        return (
+          <aside className="yv-living-freshness-card" data-testid="living-freshness-matrix" aria-label="Per-feed freshness matrix">
+            <div className="yv-living-card-head">
+              <span className="yv-living-head-left">
+                <span
+                  className={
+                    activeRealtimeData.liveFeedCount > 0
+                      ? (pulseLive ? 'yv-living-dot yv-living-dot-live yv-living-dot-live-pulse' : 'yv-living-dot yv-living-dot-live')
+                      : 'yv-living-dot yv-living-dot-fallback'
+                  }
+                />
+                <span>{`ソース別鮮度 (${activeRealtimeData.liveFeedCount} live / ${activeRealtimeData.fallbackFeedCount} fallback)`}</span>
+              </span>
+              <button
+                type="button"
+                className="yv-living-card-toggle"
+                aria-expanded={freshnessMatrixOpen}
+                onClick={() => setFreshnessMatrixOpen((v) => !v)}
+              >
+                {freshnessMatrixOpen ? '−' : '+'}
+              </button>
+            </div>
+            <div className="yv-living-head-meta">
+              <span data-testid="living-head-chip">{'HEAD ' + formatShortHeadChip(livingDelta.head)}</span>
+              <span className="yv-living-delta-chip" data-testid="living-delta-counter">
+                {'+' + livingDelta.added + ' / ~' + livingDelta.updated}
+              </span>
+            </div>
+            {freshnessMatrixOpen ? (
+              <>
+                <ul className="yv-living-feed-list">
+                  {feedRows.map((row) => {
+                    const isFb = row.status === 'pinned-fallback';
+                    const isUnavail = row.status === 'unavailable';
+                    const flash = livingDelta.lastChangedFeeds.includes(row.feedId);
+                    return (
+                      <li
+                        key={row.feedId}
+                        data-testid={'living-feed-row-' + row.feedId}
+                        className={flash ? 'yv-living-feed-row yv-living-feed-row-flash' : 'yv-living-feed-row'}
+                        title={row.note ?? (isFb ? 'pinned-fallback' : 'observed')}
+                      >
+                        <span
+                          className={
+                            isUnavail
+                              ? 'yv-living-dot yv-living-dot-unavailable'
+                              : isFb
+                                ? 'yv-living-dot yv-living-dot-fallback'
+                                : 'yv-living-dot yv-living-dot-live'
+                          }
+                        />
+                        <span className="yv-living-feed-name">{row.shortLabel}</span>
+                        <span className="yv-living-feed-count">{row.objectCount}</span>
+                        <span className={isFb ? 'yv-living-age yv-living-age-fallback' : 'yv-living-age'}>
+                          {row.ageLabel}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {activeRealtimeData.fallbackFeedCount > 0 && activeRealtimeData.liveFeedCount > 0 ? (
+                  <p className="yv-living-note">
+                    {'補完中ソースは破点・黄土色で分離表示し、稼働中の live ソース鮮度は独立評価しています。'}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+          </aside>
+        );
+      })() : null}
       {!vertexOpen && isEarthScale && temporalLayer === 'domains' ? (
         <div className="yv-temporal-legend-pill" data-testid="domains-legend-pill">
           <span style={{ color: isNight ? '#cbd5e1' : '#334155', fontWeight: 700 }}>● Chikyu-Kukan</span>
@@ -5961,7 +6393,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                   }
                   if (info.layer?.id === 'earth-realtime-stations') {
                     const st = obj as unknown as OrbitalStationObject;
-                    return { text: `${st.name} · ${Math.round(st.altitudeKm)} km · ${st.velocityKmS.toFixed(2)} km/s` };
+                    const fbTag = activeRealtimeData && isFeedFallback(activeRealtimeData.sources, 'celestrak-stations')
+                      ? ' · pinned-fallback (補完)'
+                      : '';
+                    return { text: `${st.name} · ${Math.round(st.altitudeKm)} km · ${st.velocityKmS.toFixed(2)} km/s${fbTag}` };
                   }
                   if (info.layer?.id === 'earth-domain-shard-entities') {
                     const e = obj as unknown as L0DomainShardEntity;
@@ -6041,6 +6476,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             loadedFlagshipRegionCount={globalLoadedRegionIdsRef.current.size}
             bimStoreyFilter={bimStoreyFilter}
             bimShowMep={bimShowMep}
+            livingMotionEnabled={livingPulseEnabled}
+            reducedMotion={reducedMotion}
             onSelectRegion={(rId) => switchGlobalRegion(rId, { band: 'L-2' })}
             onSelectBimBuilding={handleSelectBimBuilding}
             onChangeBimStoreyFilter={setBimStoreyFilter}
@@ -6141,9 +6578,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }
         onTogglePlay={() => setPlaying((p) => !p)}
         onChangeRate={(rate) => setPlaybackRateSecPerSec(rate)}
-        onScrubEpochMs={(ms) => setEpochMs(ms)}
+        nowLocked={nowLocked}
+        livingPulseEnabled={livingPulseEnabled}
+        reducedMotion={reducedMotion}
+        onToggleLivingPulse={() => {
+          if (reducedMotion) return;
+          setLivingPulseEnabled((v) => !v);
+        }}
+        onScrubEpochMs={(ms) => {
+          setNowLocked(false);
+          setEpochMs(ms);
+        }}
         onResetNow={() => {
           const nowMs = Math.floor(Date.now() / 1000) * 1000;
+          setNowLocked(true);
           setAnchorEpochMs(nowMs);
           setEpochMs(nowMs);
         }}

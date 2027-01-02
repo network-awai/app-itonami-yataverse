@@ -9,7 +9,6 @@ import {
   REALTIME_SNAPSHOT_MANIFEST,
   assertAllowlistedRealtimeUrl,
   buildRealtimeTelemetrySnapshot,
-  computeFreshnessMetadata,
   feedIdsForScale,
   filterRealtimeSnapshotByScale,
   normalizeCelestrakStations,
@@ -17,6 +16,8 @@ import {
   normalizeNoaaSwpc,
   normalizeRealtimeScaleToken,
   normalizeUsgsEarthquakes,
+  parseUtcTimestampMs,
+  refreshRealtimeSnapshotFreshness,
   verifyRealtimeTwoPin,
   type RealtimeFeedId,
   type RealtimeFreshnessMode,
@@ -70,6 +71,31 @@ export function isRealtimeTelemetryRoute(pathname: string): boolean {
 
 function sha256Hex(bytes: Uint8Array): string {
   return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+function computeRealtimeSnapshotVersion(
+  scale: RealtimeScale | 'all',
+  freshness: RealtimeFreshnessMode,
+  sources: readonly RealtimeSourceStatus[],
+  objects: readonly RealtimeOntologyObject[],
+): string {
+  const payload = JSON.stringify({
+    scale,
+    freshness,
+    sources: sources.map((s) => [s.feedId, s.status, s.observedAt, s.objectCount]),
+    objects: objects.map((o) => [
+      o.id,
+      o.type,
+      'occurredAt' in o
+        ? o.occurredAt
+        : 'eventDate' in o
+          ? o.eventDate
+          : 'observedAt' in o
+            ? o.observedAt
+            : o.epoch,
+    ]),
+  });
+  return 'rt-' + sha256Hex(new TextEncoder().encode(payload)).slice(0, 16);
 }
 
 function isEdgeCacheLike(candidate: unknown): candidate is EdgeSegmentCache {
@@ -258,6 +284,13 @@ async function collectLiveWithFallback(
       freshness: 'pinned-ipfs-fallback',
       scale: scale ?? 'all',
       pinnedFallbackCid: pf.cid,
+      snapshotVersion: computeRealtimeSnapshotVersion(scale ?? 'all', 'pinned-ipfs-fallback', activeFeeds.map((feedId) => ({
+        feedId,
+        status: 'unavailable',
+        objectCount: 0,
+        observedAt: null,
+        note: 'pinned-block-unavailable',
+      })), []),
     });
   }
 
@@ -375,14 +408,26 @@ async function collectLiveWithFallback(
     freshness = 'partial-live-with-ipfs-fallback';
   }
 
-  // Honest observedAt: if all live, nowMs; if all fallback, pinned observedAt;
-  // if mixed, reflect the oldest active observation so staleness is never masked.
+  // Honest observedAt: when live feeds are present, reflect the latest live observation so
+  // a single pinned-fallback feed never marks live feeds stale (fallback freshness stays separated
+  // per source and via fallbackFeedCount / fallbackObservedAt / hasFallbackFeeds).
   let observedAt = new Date(nowMs).toISOString();
   if (liveFeeds === 0) {
     observedAt = pinned?.observedAt ?? pf.observedAt;
-  } else if (fallbackFeeds > 0 && pinned) {
-    observedAt = pinned.observedAt;
+  } else {
+    let latestLiveMs = -Infinity;
+    for (const s of sources) {
+      if (s.status !== 'live' || !s.observedAt) continue;
+      const ms = parseUtcTimestampMs(s.observedAt);
+      if (ms !== null && ms >= latestLiveMs) {
+        latestLiveMs = ms;
+        observedAt = s.observedAt;
+      }
+    }
   }
+
+  const effectiveScale = scale ?? 'all';
+  const snapshotVersion = computeRealtimeSnapshotVersion(effectiveScale, freshness, sources, objects);
 
   return buildRealtimeTelemetrySnapshot({
     objects,
@@ -390,8 +435,9 @@ async function collectLiveWithFallback(
     observedAt,
     nowMs,
     freshness,
-    scale: scale ?? 'all',
+    scale: effectiveScale,
     pinnedFallbackCid: pf.cid,
+    snapshotVersion,
   });
 }
 
@@ -461,15 +507,18 @@ export async function handleRealtimeTelemetry(
         const cachedAtMs = cachedAtRaw ? Number(cachedAtRaw) : 0;
         if (Number.isFinite(cachedAtMs) && nowMs - cachedAtMs >= 0 && nowMs - cachedAtMs < REALTIME_EDGE_CACHE_TTL_SEC * 1000) {
           const text = await cached.text();
-          // Recompute dynamic freshness ageSec/isStale honestly on cache hit.
+          // Recompute dynamic per-feed and summary freshness honestly on cache hit.
           const parsed = JSON.parse(text) as RealtimeTelemetrySnapshot & { ok: true };
-          const fm = computeFreshnessMetadata(parsed.observedAt, nowMs);
-          const body = JSON.stringify({ ...parsed, ageSec: fm.ageSec, isStale: fm.isStale });
+          const refreshed = refreshRealtimeSnapshotFreshness(parsed, nowMs);
+          const version = refreshed.snapshotVersion
+            ?? computeRealtimeSnapshotVersion(refreshed.scale, refreshed.freshness, refreshed.sources, refreshed.objects);
+          const body = JSON.stringify({ ...refreshed, ok: true, snapshotVersion: version });
           return new Response(head ? null : body, {
             status: 200,
             headers: {
               ...JSON_HEADERS,
               'cache-control': REALTIME_SNAPSHOT_CACHE_CONTROL,
+              etag: `W/"${version}"`,
               [HEADER_CACHE_STATUS]: 'hit',
             },
           });
@@ -482,7 +531,9 @@ export async function handleRealtimeTelemetry(
   }
 
   const snapshot = await collectLiveWithFallback(scale, mode, storeCtx);
-  const body = JSON.stringify({ ok: true, ...snapshot });
+  const version = snapshot.snapshotVersion
+    ?? computeRealtimeSnapshotVersion(snapshot.scale, snapshot.freshness, snapshot.sources, snapshot.objects);
+  const body = JSON.stringify({ ok: true, ...snapshot, snapshotVersion: version });
 
   if (edgeCache) {
     try {
@@ -491,6 +542,7 @@ export async function handleRealtimeTelemetry(
         headers: {
           ...JSON_HEADERS,
           'cache-control': REALTIME_SNAPSHOT_CACHE_CONTROL,
+          etag: `W/"${version}"`,
           [HEADER_CACHED_AT_MS]: String(nowMs),
         },
       }));
@@ -504,6 +556,7 @@ export async function handleRealtimeTelemetry(
     headers: {
       ...JSON_HEADERS,
       'cache-control': REALTIME_SNAPSHOT_CACHE_CONTROL,
+      etag: `W/"${version}"`,
       [HEADER_CACHE_STATUS]: 'miss',
     },
   });

@@ -1066,12 +1066,20 @@ export async function handleSubEarth(
             const parsed = JSON.parse(text) as Record<string, unknown>;
             const obsIso = typeof parsed.observedAt === 'string' ? parsed.observedAt : dsEntry.observedAt;
             const fm = computeDynamicFreshness(obsIso, nowMs);
-            const body = JSON.stringify({ ...parsed, ageSec: fm.ageSec, isStale: fm.isStale });
+            const version = typeof parsed.snapshotVersion === 'string'
+              ? parsed.snapshotVersion
+              : 'dyn-' + sha256Hex(new TextEncoder().encode(JSON.stringify({
+                freshness: parsed.freshness,
+                observedAt: obsIso,
+                pinnedFallbackCid: dsEntry.cid,
+              }))).slice(0, 16);
+            const body = JSON.stringify({ ...parsed, snapshotVersion: version, ageSec: fm.ageSec, isStale: fm.isStale });
             return new Response(head ? null : body, {
               status: 200,
               headers: {
                 ...JSON_HEADERS,
                 'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+                etag: `W/"${version}"`,
                 [HEADER_DYNAMIC_CACHE_STATUS]: 'hit',
               },
             });
@@ -1105,11 +1113,24 @@ export async function handleSubEarth(
     }
 
     const fm = computeDynamicFreshness(observedAt, nowMs);
+    const snapshotVersion = 'dyn-' + sha256Hex(new TextEncoder().encode(JSON.stringify({
+      freshness,
+      observedAt,
+      pinnedFallbackCid: dsEntry.cid,
+      tempC: weather.tempC,
+      windSpeedMs: weather.windSpeedMs,
+      precipitationMmH: weather.precipitationMmH,
+      meshes: pinned.humanFlowMeshes.length,
+      ridership: pinned.stationRidershipFlows.length,
+      traffic: pinned.trafficLinks.length,
+      vehicles: pinned.vehicles.length,
+    }))).slice(0, 16);
     const body = JSON.stringify({
       ok: true,
       schema: pinned.schema,
       region: pinned.region,
       freshness,
+      snapshotVersion,
       observedAt,
       ageSec: fm.ageSec,
       isStale: fm.isStale,
@@ -1149,6 +1170,7 @@ export async function handleSubEarth(
           headers: {
             ...JSON_HEADERS,
             'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+            etag: `W/"${snapshotVersion}"`,
             [HEADER_DYNAMIC_CACHED_AT_MS]: String(nowMs),
           },
         }));
@@ -1162,6 +1184,7 @@ export async function handleSubEarth(
       headers: {
         ...JSON_HEADERS,
         'cache-control': SUB_EARTH_DYNAMIC_CACHE_CONTROL,
+        etag: `W/"${snapshotVersion}"`,
         [HEADER_DYNAMIC_CACHE_STATUS]: 'miss',
       },
     });

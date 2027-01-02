@@ -44,6 +44,10 @@ export interface TimelineBarProps {
   readonly computeBudgetReceipt: ComputeBudgetReceipt;
   readonly sliderMinMs?: number;
   readonly sliderMaxMs?: number;
+  readonly nowLocked?: boolean;
+  readonly livingPulseEnabled?: boolean;
+  readonly reducedMotion?: boolean;
+  readonly onToggleLivingPulse?: () => void;
   readonly onTogglePlay: () => void;
   readonly onChangeRate: (rateSecPerSec: number) => void;
   readonly onScrubEpochMs: (epochMs: number) => void;
@@ -137,12 +141,33 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
 
       <button
         type="button"
-        className="yv-tl-btn"
+        className={props.nowLocked ? 'yv-tl-btn yv-tl-btn-now-locked' : 'yv-tl-btn'}
         data-testid="timeline-now-btn"
+        aria-pressed={props.nowLocked !== undefined ? Boolean(props.nowLocked) : undefined}
         onClick={props.onResetNow}
       >
-        Now
+        {props.nowLocked ? '● NOW' : 'Now'}
       </button>
+
+      {props.onToggleLivingPulse ? (
+        <button
+          type="button"
+          className={
+            props.reducedMotion
+              ? 'yv-tl-btn yv-tl-btn-reduced'
+              : props.livingPulseEnabled
+                ? 'yv-tl-btn yv-tl-btn-active'
+                : 'yv-tl-btn'
+          }
+          data-testid="timeline-living-toggle"
+          aria-pressed={props.reducedMotion ? false : Boolean(props.livingPulseEnabled)}
+          disabled={Boolean(props.reducedMotion)}
+          title={props.reducedMotion ? 'Paused automatically (prefers-reduced-motion)' : 'Toggle calm live ink-ripple and flow motion'}
+          onClick={props.onToggleLivingPulse}
+        >
+          {props.reducedMotion ? 'Reduced' : props.livingPulseEnabled ? '⏸ Living' : '▶ Living'}
+        </button>
+      ) : null}
 
       <span className="yv-tl-sep" aria-hidden="true" />
 

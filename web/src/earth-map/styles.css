@@ -682,6 +682,327 @@
   background: var(--yv-shu-tint, rgba(185, 56, 21, 0.1));
 }
 
+.yv-realtime-live-badge-ok-partial {
+  border-color: #3d6b4f;
+  color: #2e5e3f;
+  background: rgba(61, 107, 79, 0.1);
+}
+
+.yv-realtime-live-badge-fallback {
+  border-color: #9c6b1f;
+  color: #7a5213;
+  background: rgba(156, 107, 31, 0.12);
+}
+
+.yv-tl-btn-now-locked {
+  background: #22201d;
+  border-color: #22201d;
+  color: #faf7f0;
+}
+
+.yv-tl-btn-now-locked:hover {
+  background: #35312c;
+  color: #faf7f0;
+}
+
+.yv-tl-btn-reduced {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* AWAI-5239: Living Map Phase 1 — Freshness Matrix, Delta Chips & SQL Delta Cell (Sumi & Washi AWAI-4700) */
+.yv-living-freshness-card {
+  position: absolute;
+  top: 124px;
+  left: 16px;
+  width: 286px;
+  z-index: 15;
+  background: rgba(252, 249, 242, 0.94);
+  border: 1px solid rgba(34, 32, 29, 0.24);
+  border-radius: 6px;
+  padding: 0.5rem 0.62rem;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(22, 22, 20, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--yv-ink, #1d1b18);
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-freshness-card {
+  background: rgba(15, 21, 34, 0.92);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+
+.yv-living-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.38rem;
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.yv-living-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-width: 0;
+}
+
+.yv-living-card-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--yv-muted, #57534e);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.62rem;
+  cursor: pointer;
+  padding: 0.05rem 0.24rem;
+}
+
+.yv-living-head-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.38rem;
+  margin: 0.34rem 0 0.38rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px dashed rgba(34, 32, 29, 0.18);
+  font-size: 0.6rem;
+  color: var(--yv-muted, #57534e);
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-head-meta {
+  border-bottom-color: rgba(148, 163, 184, 0.25);
+}
+
+.yv-living-delta-chip {
+  color: #b5472f;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-delta-chip {
+  color: #fb923c;
+}
+
+.yv-living-feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.yv-living-feed-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.61rem;
+  padding: 0.2rem 0.36rem;
+  border-radius: 4px;
+  background: rgba(244, 239, 228, 0.78);
+  border: 1px solid transparent;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-feed-row {
+  background: rgba(30, 41, 59, 0.68);
+}
+
+.yv-living-feed-row-flash {
+  border-color: #b5472f;
+  background: rgba(252, 241, 238, 0.95);
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-feed-row-flash {
+  border-color: #fb923c;
+  background: rgba(124, 45, 18, 0.36);
+}
+
+.yv-living-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.yv-living-dot-live {
+  background: #3d6b4f;
+}
+
+.yv-living-dot-live-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid #3d6b4f;
+  animation: yv-living-beat 2.2s ease-out infinite;
+}
+
+.yv-living-dot-fallback {
+  background: #9c6b1f;
+}
+
+.yv-living-dot-unavailable {
+  background: #8c8578;
+}
+
+@keyframes yv-living-beat {
+  0% { transform: scale(0.7); opacity: 0.85; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+.yv-living-feed-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.yv-living-feed-count {
+  color: var(--yv-muted, #57534e);
+  font-variant-numeric: tabular-nums;
+}
+
+.yv-living-age {
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.05rem 0.28rem;
+  border-radius: 3px;
+  background: rgba(61, 107, 79, 0.14);
+  color: #2e5e3f;
+  white-space: nowrap;
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-age {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.yv-living-age-fallback {
+  background: rgba(156, 107, 31, 0.16);
+  color: #7a5213;
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-age-fallback {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fcd34d;
+}
+
+.yv-living-note {
+  margin: 0.34rem 0 0;
+  font-size: 0.56rem;
+  line-height: 1.38;
+  color: var(--yv-muted, #57534e);
+}
+
+.yv-living-tokyo-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.59rem;
+  padding: 0.1rem 0.36rem;
+  border: 1px solid rgba(34, 32, 29, 0.2);
+  border-radius: 2px;
+  background: rgba(252, 249, 242, 0.92);
+  color: var(--yv-muted, #57534e);
+  white-space: nowrap;
+}
+
+.yv-earth-root[data-theme='night'] .yv-living-tokyo-delta {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
+
+/* Point-click Ontology SQL Delta Cell */
+.yv-living-sql-cell {
+  margin-top: 0.6rem;
+  padding: 0.5rem 0.58rem;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 4px;
+  background: var(--yv-plate, #efece4);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.yv-living-sql-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.36rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.yv-living-prov-badge {
+  font-size: 0.57rem;
+  font-weight: 700;
+  padding: 0.04rem 0.3rem;
+  border-radius: 3px;
+  border: 1px solid #3d6b4f;
+  color: #2e5e3f;
+  background: rgba(61, 107, 79, 0.12);
+  white-space: nowrap;
+}
+
+.yv-living-prov-fallback {
+  border-color: #9c6b1f;
+  color: #7a5213;
+  background: rgba(156, 107, 31, 0.14);
+}
+
+.yv-living-prov-hypothesis {
+  border-color: #b5472f;
+  color: #8d311e;
+  background: rgba(181, 71, 47, 0.12);
+}
+
+.yv-living-sql-pre {
+  margin: 0;
+  padding: 0.42rem 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.62rem;
+  line-height: 1.44;
+  background: var(--yv-surface, #fbfaf7);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  color: var(--yv-ink, #161614);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.yv-living-sql-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.36rem;
+  margin-top: 0.32rem;
+  font-size: 0.57rem;
+  color: var(--yv-muted, #57534e);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yv-living-dot-live-pulse::after {
+    animation: none;
+    display: none;
+  }
+  .yv-earth-canvas {
+    transition: none;
+  }
+  .yv-living-feed-row {
+    transition: none;
+  }
+}
+
 .yv-proposal-badge {
   display: inline-flex;
   align-items: center;

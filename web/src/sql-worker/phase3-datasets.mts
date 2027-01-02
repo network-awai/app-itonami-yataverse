@@ -36,13 +36,25 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
   const realtime_links: Array<Record<string, unknown>> = [];
 
   const snap = input.realtimeSnapshot;
+  const sourceByFeed = new Map<string, { status: string; observedAt: string | null; provenance: string }>();
+  if (snap && Array.isArray(snap.sources)) {
+    for (const s of snap.sources) {
+      const prov = s.provenance ?? (s.status === 'live' ? 'observed' : s.status === 'pinned-fallback' ? 'pinned-fallback' : 'unavailable');
+      sourceByFeed.set(s.feedId, { status: s.status, observedAt: s.observedAt, provenance: prov });
+    }
+  }
   if (snap && Array.isArray(snap.objects)) {
     for (const obj of snap.objects) {
+      const srcMeta = sourceByFeed.get(obj.sourceFeed);
+      const feedStatus = srcMeta?.status ?? (snap.freshness === 'pinned-ipfs-fallback' ? 'pinned-fallback' : 'live');
+      const provenance = srcMeta?.provenance ?? (feedStatus === 'live' ? 'observed' : feedStatus === 'pinned-fallback' ? 'pinned-fallback' : 'unavailable');
+      const feedObservedAt = srcMeta?.observedAt ?? snap.observedAt;
       if (obj.type === ':realtime/SeismicEvent') {
         realtime_events.push({
           id: obj.id,
           event_kind: 'seismic',
           object_type: obj.type,
+          source_feed: obj.sourceFeed,
           title: obj.title,
           category: 'earthquake',
           magnitude: obj.magnitude,
@@ -55,6 +67,9 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
           nearest_hub_distance_km: obj.nearestHubDistanceKm,
           occurred_at: obj.occurredAt,
           freshness: snap.freshness,
+          feed_status: feedStatus,
+          provenance,
+          feed_observed_at: feedObservedAt,
           license: obj.license,
         });
       } else if (obj.type === ':realtime/EarthEvent') {
@@ -62,6 +77,7 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
           id: obj.id,
           event_kind: 'earth',
           object_type: obj.type,
+          source_feed: obj.sourceFeed,
           title: obj.title,
           category: obj.categoryTitle,
           magnitude: obj.magnitudeValue,
@@ -74,12 +90,16 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
           nearest_hub_distance_km: obj.nearestHubDistanceKm,
           occurred_at: obj.eventDate,
           freshness: snap.freshness,
+          feed_status: feedStatus,
+          provenance,
+          feed_observed_at: feedObservedAt,
           license: obj.license,
         });
       } else if (obj.type === ':realtime/OrbitalStation') {
         realtime_stations.push({
           id: obj.id,
           object_type: obj.type,
+          source_feed: obj.sourceFeed,
           name: obj.name,
           norad_cat_id: obj.noradCatId,
           object_id: obj.objectId,
@@ -91,12 +111,17 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
           nearest_hub_id: obj.nearestHubId,
           nearest_hub_distance_km: obj.nearestHubDistanceKm,
           propagated_at: obj.propagatedAt,
+          freshness: snap.freshness,
+          feed_status: feedStatus,
+          provenance,
+          feed_observed_at: feedObservedAt,
           license: obj.license,
         });
       } else if (obj.type === ':realtime/SpaceWeatherObservation') {
         realtime_space_weather.push({
           id: obj.id,
           object_type: obj.type,
+          source_feed: obj.sourceFeed,
           observed_at: obj.observedAt,
           kp_index: obj.kpIndex,
           g_scale: obj.gScale,
@@ -106,6 +131,9 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
           xray_flux_wm2: obj.xrayFluxWm2,
           xray_energy_band: obj.xrayEnergyBand,
           freshness: snap.freshness,
+          feed_status: feedStatus,
+          provenance,
+          feed_observed_at: feedObservedAt,
           license: obj.license,
         });
       }
