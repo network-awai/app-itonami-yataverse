@@ -870,3 +870,256 @@ export function buildInsertN1EnvelopeSql(envelope: N1PilotEncryptedEnvelope): st
     sqlLiteral(envelope.created_at),
   ].join(', ')});`;
 }
+
+// ── V2 Additive Extension (codex:AWAI-5254 / parent AWAI-5199 / item:2008) ───
+// Preserves v1 DDL (`rd_track_runs`, `n1_pilot_encrypted_envelopes`, `SPIRIT_RD_DDL_SHA256`)
+// and all 4 v1 queries verbatim. Adds aggregate-only empirical snapshot storage and
+// full 64-hex Ostrom contract audit digest storage (zero PII, zero raw transcripts).
+
+export const SPIRIT_RD_SCHEMA_V2_VERSION = 'awai.spirit-rd.secret-safe-sql.v2' as const;
+
+export const SPIRIT_RD_OBSERVATION_STATUSES = Object.freeze([
+  'observed-aggregate',
+  'proposal-only-aggregate',
+  'published-baseline',
+  'unmeasured',
+] as const);
+
+export const SPIRIT_RD_OSTROM_DIGEST_ROLES = Object.freeze([
+  'pr28_audit_digest',
+  'pr28_json_sha256',
+  'pr29_post_contract_audit_digest',
+  'pr29_json_sha256',
+] as const);
+
+export const SPIRIT_RD_V2_TABLE_NAMES = Object.freeze([
+  'rd_track_runs',
+  'n1_pilot_encrypted_envelopes',
+  'rd_ostrom_contract_digests',
+  'rd_empirical_aggregates',
+] as const);
+
+export type SpiritRdObservationStatus = (typeof SPIRIT_RD_OBSERVATION_STATUSES)[number];
+export type SpiritRdOstromDigestRole = (typeof SPIRIT_RD_OSTROM_DIGEST_ROLES)[number];
+export type SpiritRdV2TableName = (typeof SPIRIT_RD_V2_TABLE_NAMES)[number];
+
+export interface RdOstromContractDigestRow {
+  digest_rid: string;
+  linear_issue: string;
+  repo: string;
+  pr_number: number;
+  digest_role: SpiritRdOstromDigestRole;
+  digest_sha256: string;
+  contract_scope: string;
+  ostrom_evidenced_count: number;
+  ostrom_partial_count: number;
+  ostrom_missing_count: number;
+  recorded_at: string;
+  proposal_only: 1;
+  data_equals_authority: 0;
+}
+
+export interface RdEmpiricalAggregateRow {
+  aggregate_rid: string;
+  dataset_id: string;
+  window_label: string;
+  observation_status: SpiritRdObservationStatus;
+  metric_key: string;
+  metric_value: number | null;
+  metric_unit: string;
+  source_ref: string;
+  source_digest_sha256: string;
+  recorded_at: string;
+  pii_excluded: 1;
+  proposal_only: 1;
+  data_equals_authority: 0;
+}
+
+export const SPIRIT_RD_V2_DDL_STATEMENTS: Readonly<Record<SpiritRdV2TableName, string>> = Object.freeze({
+  rd_track_runs: SPIRIT_RD_DDL_STATEMENTS.rd_track_runs,
+  n1_pilot_encrypted_envelopes: SPIRIT_RD_DDL_STATEMENTS.n1_pilot_encrypted_envelopes,
+
+  rd_ostrom_contract_digests: `CREATE TABLE rd_ostrom_contract_digests (
+  digest_rid TEXT PRIMARY KEY NOT NULL,
+  linear_issue TEXT NOT NULL CHECK (length(linear_issue) > 0),
+  repo TEXT NOT NULL CHECK (length(repo) > 0),
+  pr_number INTEGER NOT NULL CHECK (pr_number > 0),
+  digest_role TEXT NOT NULL CHECK (digest_role IN ('pr28_audit_digest', 'pr28_json_sha256', 'pr29_post_contract_audit_digest', 'pr29_json_sha256')),
+  digest_sha256 TEXT NOT NULL CHECK (length(digest_sha256) = 64),
+  contract_scope TEXT NOT NULL CHECK (length(contract_scope) > 0),
+  ostrom_evidenced_count INTEGER NOT NULL CHECK (ostrom_evidenced_count >= 0),
+  ostrom_partial_count INTEGER NOT NULL CHECK (ostrom_partial_count >= 0),
+  ostrom_missing_count INTEGER NOT NULL CHECK (ostrom_missing_count >= 0),
+  recorded_at TEXT NOT NULL CHECK (length(recorded_at) > 0),
+  proposal_only INTEGER NOT NULL CHECK (proposal_only = 1),
+  data_equals_authority INTEGER NOT NULL CHECK (data_equals_authority = 0)
+);`,
+
+  rd_empirical_aggregates: `CREATE TABLE rd_empirical_aggregates (
+  aggregate_rid TEXT PRIMARY KEY NOT NULL,
+  dataset_id TEXT NOT NULL CHECK (length(dataset_id) > 0),
+  window_label TEXT NOT NULL CHECK (length(window_label) > 0),
+  observation_status TEXT NOT NULL CHECK (observation_status IN ('observed-aggregate', 'proposal-only-aggregate', 'published-baseline', 'unmeasured')),
+  metric_key TEXT NOT NULL CHECK (length(metric_key) > 0),
+  metric_value DOUBLE PRECISION,
+  metric_unit TEXT NOT NULL CHECK (length(metric_unit) > 0),
+  source_ref TEXT NOT NULL CHECK (length(source_ref) > 0),
+  source_digest_sha256 TEXT NOT NULL CHECK (length(source_digest_sha256) = 64),
+  recorded_at TEXT NOT NULL CHECK (length(recorded_at) > 0),
+  pii_excluded INTEGER NOT NULL CHECK (pii_excluded = 1),
+  proposal_only INTEGER NOT NULL CHECK (proposal_only = 1),
+  data_equals_authority INTEGER NOT NULL CHECK (data_equals_authority = 0)
+);`,
+});
+
+export const SPIRIT_RD_V2_FULL_DDL = SPIRIT_RD_V2_TABLE_NAMES
+  .map((name) => SPIRIT_RD_V2_DDL_STATEMENTS[name])
+  .join('\n\n');
+
+export const SPIRIT_RD_V2_DDL_SHA256 = sha256Prefixed(SPIRIT_RD_V2_FULL_DDL);
+
+export const SPIRIT_RD_V2_SQL_QUERIES = Object.freeze({
+  ...SPIRIT_RD_SQL_QUERIES,
+
+  q_ostrom_contract_digests: `SELECT
+  linear_issue,
+  repo,
+  pr_number,
+  digest_role,
+  digest_sha256,
+  contract_scope,
+  ostrom_evidenced_count,
+  ostrom_partial_count,
+  ostrom_missing_count,
+  proposal_only,
+  data_equals_authority
+FROM rd_ostrom_contract_digests
+ORDER BY pr_number ASC, digest_role ASC;`,
+
+  q_empirical_aggregates_summary: `SELECT
+  dataset_id,
+  window_label,
+  observation_status,
+  COUNT(*) AS metric_count,
+  CAST(SUM(CASE WHEN metric_value IS NOT NULL THEN 1 ELSE 0 END) AS BIGINT) AS non_null_metric_count,
+  CAST(SUM(CASE WHEN metric_value IS NULL THEN 1 ELSE 0 END) AS BIGINT) AS null_unmeasured_count,
+  MIN(pii_excluded) AS pii_excluded,
+  MIN(proposal_only) AS proposal_only,
+  MAX(data_equals_authority) AS data_equals_authority
+FROM rd_empirical_aggregates
+GROUP BY dataset_id, window_label, observation_status
+ORDER BY dataset_id ASC, observation_status ASC;`,
+
+  q_rd_wave_totals: `SELECT
+  COUNT(DISTINCT repo || '#' || CAST(pr_number AS VARCHAR)) AS distinct_merged_prs,
+  COUNT(DISTINCT linear_issue) AS distinct_linear_issues,
+  COUNT(*) AS total_metric_rows,
+  CAST(SUM(CASE WHEN metric_value IS NOT NULL THEN 1 ELSE 0 END) AS BIGINT) AS measured_metric_rows,
+  MIN(proposal_only) AS proposal_only,
+  MAX(data_equals_authority) AS data_equals_authority
+FROM rd_track_runs;`,
+});
+
+export type SpiritRdV2QueryId = keyof typeof SPIRIT_RD_V2_SQL_QUERIES;
+
+export const SPIRIT_RD_V2_QUERY_IDS: readonly SpiritRdV2QueryId[] = Object.freeze(
+  Object.keys(SPIRIT_RD_V2_SQL_QUERIES) as SpiritRdV2QueryId[],
+);
+
+export function validateOstromContractDigestRow(row: RdOstromContractDigestRow): void {
+  assertZeroPlaintextLeak(row);
+  if (!SAFE_RID_REGEX.test(row.digest_rid)) {
+    throw new SecretSafeValidationError('invalid-digest-rid', '$.digest_rid', 'invalid digest_rid');
+  }
+  if (!(SPIRIT_RD_OSTROM_DIGEST_ROLES as readonly string[]).includes(row.digest_role)) {
+    throw new SecretSafeValidationError('invalid-digest-role', '$.digest_role', `unsupported digest_role: ${row.digest_role}`);
+  }
+  if (!Number.isInteger(row.pr_number) || row.pr_number <= 0) {
+    throw new SecretSafeValidationError('invalid-pr-number', '$.pr_number', 'pr_number must be a positive integer');
+  }
+  if (!SHA256_HEX_REGEX.test(row.digest_sha256)) {
+    throw new SecretSafeValidationError('invalid-digest-sha256', '$.digest_sha256', 'digest_sha256 must be 64 lowercase hex chars');
+  }
+  if (
+    !Number.isInteger(row.ostrom_evidenced_count) || row.ostrom_evidenced_count < 0
+    || !Number.isInteger(row.ostrom_partial_count) || row.ostrom_partial_count < 0
+    || !Number.isInteger(row.ostrom_missing_count) || row.ostrom_missing_count < 0
+  ) {
+    throw new SecretSafeValidationError('invalid-ostrom-counts', '$', 'Ostrom principle counts must be non-negative integers');
+  }
+  if (!ISO_UTC_REGEX.test(row.recorded_at)) {
+    throw new SecretSafeValidationError('invalid-recorded-at', '$.recorded_at', 'recorded_at must be ISO-8601 UTC timestamp');
+  }
+  if (row.proposal_only !== 1) {
+    throw new SecretSafeValidationError('proposal-only-required', '$.proposal_only', 'proposal_only must be 1');
+  }
+  if (row.data_equals_authority !== 0) {
+    throw new SecretSafeValidationError('data-equals-authority-forbidden', '$.data_equals_authority', 'data_equals_authority must be 0');
+  }
+}
+
+export function buildInsertOstromContractDigestSql(row: RdOstromContractDigestRow): string {
+  validateOstromContractDigestRow(row);
+  return `INSERT INTO rd_ostrom_contract_digests (digest_rid, linear_issue, repo, pr_number, digest_role, digest_sha256, contract_scope, ostrom_evidenced_count, ostrom_partial_count, ostrom_missing_count, recorded_at, proposal_only, data_equals_authority) VALUES (${[
+    sqlLiteral(row.digest_rid),
+    sqlLiteral(row.linear_issue),
+    sqlLiteral(row.repo),
+    sqlLiteral(row.pr_number),
+    sqlLiteral(row.digest_role),
+    sqlLiteral(row.digest_sha256),
+    sqlLiteral(row.contract_scope),
+    sqlLiteral(row.ostrom_evidenced_count),
+    sqlLiteral(row.ostrom_partial_count),
+    sqlLiteral(row.ostrom_missing_count),
+    sqlLiteral(row.recorded_at),
+    sqlLiteral(row.proposal_only),
+    sqlLiteral(row.data_equals_authority),
+  ].join(', ')});`;
+}
+
+export function validateEmpiricalAggregateRow(row: RdEmpiricalAggregateRow): void {
+  assertZeroPlaintextLeak(row);
+  if (!SAFE_RID_REGEX.test(row.aggregate_rid)) {
+    throw new SecretSafeValidationError('invalid-aggregate-rid', '$.aggregate_rid', 'invalid aggregate_rid');
+  }
+  if (!(SPIRIT_RD_OBSERVATION_STATUSES as readonly string[]).includes(row.observation_status)) {
+    throw new SecretSafeValidationError('invalid-observation-status', '$.observation_status', `unsupported observation_status: ${row.observation_status}`);
+  }
+  if (row.metric_value !== null && (typeof row.metric_value !== 'number' || !Number.isFinite(row.metric_value))) {
+    throw new SecretSafeValidationError('invalid-metric-value', '$.metric_value', 'metric_value must be finite number or null');
+  }
+  if (!SHA256_HEX_REGEX.test(row.source_digest_sha256)) {
+    throw new SecretSafeValidationError('invalid-source-digest-sha256', '$.source_digest_sha256', 'source_digest_sha256 must be 64 lowercase hex chars');
+  }
+  if (!ISO_UTC_REGEX.test(row.recorded_at)) {
+    throw new SecretSafeValidationError('invalid-recorded-at', '$.recorded_at', 'recorded_at must be ISO-8601 UTC timestamp');
+  }
+  if (row.pii_excluded !== 1) {
+    throw new SecretSafeValidationError('pii-excluded-required', '$.pii_excluded', 'pii_excluded must be 1');
+  }
+  if (row.proposal_only !== 1) {
+    throw new SecretSafeValidationError('proposal-only-required', '$.proposal_only', 'proposal_only must be 1');
+  }
+  if (row.data_equals_authority !== 0) {
+    throw new SecretSafeValidationError('data-equals-authority-forbidden', '$.data_equals_authority', 'data_equals_authority must be 0');
+  }
+}
+
+export function buildInsertEmpiricalAggregateSql(row: RdEmpiricalAggregateRow): string {
+  validateEmpiricalAggregateRow(row);
+  return `INSERT INTO rd_empirical_aggregates (aggregate_rid, dataset_id, window_label, observation_status, metric_key, metric_value, metric_unit, source_ref, source_digest_sha256, recorded_at, pii_excluded, proposal_only, data_equals_authority) VALUES (${[
+    sqlLiteral(row.aggregate_rid),
+    sqlLiteral(row.dataset_id),
+    sqlLiteral(row.window_label),
+    sqlLiteral(row.observation_status),
+    sqlLiteral(row.metric_key),
+    sqlLiteral(row.metric_value),
+    sqlLiteral(row.metric_unit),
+    sqlLiteral(row.source_ref),
+    sqlLiteral(row.source_digest_sha256),
+    sqlLiteral(row.recorded_at),
+    sqlLiteral(row.pii_excluded),
+    sqlLiteral(row.proposal_only),
+    sqlLiteral(row.data_equals_authority),
+  ].join(', ')});`;
+}
