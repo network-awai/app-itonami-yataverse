@@ -5,6 +5,7 @@ import type { CosmicScaleId } from '../../../ontology/cosmic-frame/cosmic-epheme
 import {
   REALTIME_TELEMETRY_SCHEMA,
   propagateGpToSubsatellite,
+  refreshRealtimeSnapshotFreshness,
   type EarthEventObject,
   type OrbitalStationObject,
   type RealtimeFreshnessMode,
@@ -28,6 +29,15 @@ export interface LoadedRealtimeTelemetry {
   readonly freshness: RealtimeFreshnessMode | null;
   readonly observedAt: string | null;
   readonly isStale: boolean;
+  readonly liveFeedCount: number;
+  readonly fallbackFeedCount: number;
+  readonly unavailableFeedCount: number;
+  readonly liveObservedAt: string | null;
+  readonly liveAgeSec: number | null;
+  readonly fallbackObservedAt: string | null;
+  readonly pinnedFallbackCid: string | null;
+  readonly snapshotVersion: string | null;
+  readonly etag: string | null;
   readonly objectCount: number;
   readonly linkCount: number;
   readonly sources: readonly RealtimeSourceStatus[];
@@ -96,6 +106,15 @@ function emptyResult(
     freshness: null,
     observedAt: null,
     isStale: false,
+    liveFeedCount: 0,
+    fallbackFeedCount: 0,
+    unavailableFeedCount: 0,
+    liveObservedAt: null,
+    liveAgeSec: null,
+    fallbackObservedAt: null,
+    pinnedFallbackCid: null,
+    snapshotVersion: null,
+    etag: null,
     objectCount: 0,
     linkCount: 0,
     sources: [],
@@ -188,7 +207,23 @@ export async function loadRealtimeTelemetryForScale(
     throw new Error('realtime-snapshot-invalid: externalBrowserHostsRequired must be empty');
   }
 
-  const snapshot = parsed as RealtimeTelemetrySnapshot;
+  const rawSnapshot = parsed as RealtimeTelemetrySnapshot;
+  const hasSummaryFields =
+    typeof rawSnapshot.liveFeedCount === 'number'
+    && typeof rawSnapshot.fallbackFeedCount === 'number'
+    && typeof rawSnapshot.unavailableFeedCount === 'number';
+  const snapshot = hasSummaryFields
+    ? {
+        ...rawSnapshot,
+        sources: Array.isArray(rawSnapshot.sources) ? rawSnapshot.sources : [],
+      }
+    : refreshRealtimeSnapshotFreshness(rawSnapshot, Date.now());
+  const etag = res.headers?.get?.('etag') ?? null;
+  const snapshotVersion = typeof snapshot.snapshotVersion === 'string' && snapshot.snapshotVersion.length > 0
+    ? snapshot.snapshotVersion
+    : etag
+      ? etag.replace(/^W\//, '').replace(/^"|"$/g, '')
+      : null;
   const split = splitSnapshotObjects(snapshot);
   const result: LoadedRealtimeTelemetry = {
     fetched: true,
@@ -199,6 +234,15 @@ export async function loadRealtimeTelemetryForScale(
     freshness: snapshot.freshness,
     observedAt: snapshot.observedAt,
     isStale: Boolean(snapshot.isStale),
+    liveFeedCount: snapshot.liveFeedCount,
+    fallbackFeedCount: snapshot.fallbackFeedCount,
+    unavailableFeedCount: snapshot.unavailableFeedCount,
+    liveObservedAt: snapshot.liveObservedAt ?? null,
+    liveAgeSec: typeof snapshot.liveAgeSec === 'number' ? snapshot.liveAgeSec : null,
+    fallbackObservedAt: snapshot.fallbackObservedAt ?? null,
+    pinnedFallbackCid: snapshot.pinnedFallbackCid ?? null,
+    snapshotVersion,
+    etag,
     objectCount: snapshot.objects.length,
     linkCount: snapshot.links.length,
     sources: Array.isArray(snapshot.sources) ? snapshot.sources : [],

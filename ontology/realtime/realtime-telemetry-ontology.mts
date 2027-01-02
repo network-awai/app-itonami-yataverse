@@ -393,11 +393,16 @@ export interface RealtimeOntologyLink {
   readonly label: string;
 }
 
+export type RealtimeFeedProvenance = 'observed' | 'pinned-fallback' | 'unavailable';
+
 export interface RealtimeSourceStatus {
   readonly feedId: RealtimeFeedId;
   readonly status: 'live' | 'pinned-fallback' | 'unavailable';
   readonly objectCount: number;
   readonly observedAt: string | null;
+  readonly ageSec?: number | null;
+  readonly isStale?: boolean;
+  readonly provenance?: RealtimeFeedProvenance;
   readonly note: string | null;
 }
 
@@ -423,6 +428,17 @@ export interface RealtimeTelemetrySnapshot {
   readonly externalBrowserHostsRequired: readonly [];
   readonly pinnedFallbackCid: string | null;
   readonly pinnedFallbackUrl: string | null;
+  readonly liveFeedCount: number;
+  readonly fallbackFeedCount: number;
+  readonly unavailableFeedCount: number;
+  readonly liveObjectCount: number;
+  readonly fallbackObjectCount: number;
+  readonly liveObservedAt: string | null;
+  readonly liveAgeSec: number | null;
+  readonly fallbackObservedAt: string | null;
+  readonly hasLiveFeeds: boolean;
+  readonly hasFallbackFeeds: boolean;
+  readonly snapshotVersion?: string | null;
   readonly sources: readonly RealtimeSourceStatus[];
   readonly objectCount: number;
   readonly linkCount: number;
@@ -1043,6 +1059,113 @@ export function feedIdsForScale(scale: RealtimeScale | null): readonly RealtimeF
   return REALTIME_FEED_IDS;
 }
 
+export function normalizeRealtimeSourcesFreshness(
+  sources: readonly RealtimeSourceStatus[],
+  nowMs: number,
+  maxStaleSec = REALTIME_MAX_STALE_SEC,
+): RealtimeSourceStatus[] {
+  return sources.map((s) => {
+    const provenance: RealtimeFeedProvenance = s.status === 'live'
+      ? 'observed'
+      : s.status === 'pinned-fallback'
+        ? 'pinned-fallback'
+        : 'unavailable';
+    const parsedMs = s.observedAt ? parseUtcTimestampMs(s.observedAt) : null;
+    if (parsedMs === null || !s.observedAt) {
+      return {
+        ...s,
+        ageSec: null,
+        isStale: true,
+        provenance,
+      };
+    }
+    const fm = computeFreshnessMetadata(s.observedAt, nowMs, maxStaleSec);
+    return {
+      ...s,
+      ageSec: fm.ageSec,
+      isStale: s.status !== 'live' || fm.isStale,
+      provenance,
+    };
+  });
+}
+
+export function refreshRealtimeSnapshotFreshness(
+  snapshot: RealtimeTelemetrySnapshot,
+  nowMs: number,
+  maxStaleSec = REALTIME_MAX_STALE_SEC,
+): RealtimeTelemetrySnapshot {
+  const normalizedSources = normalizeRealtimeSourcesFreshness(
+    Array.isArray(snapshot.sources) ? snapshot.sources : [],
+    nowMs,
+    maxStaleSec,
+  );
+  let liveFeedCount = 0;
+  let fallbackFeedCount = 0;
+  let unavailableFeedCount = 0;
+  let liveObjectCount = 0;
+  let fallbackObjectCount = 0;
+  let liveObservedAt: string | null = null;
+  let liveObservedMs = -Infinity;
+  let fallbackObservedAt: string | null = null;
+  let fallbackObservedMs = Infinity;
+
+  for (const s of normalizedSources) {
+    const ms = s.observedAt ? parseUtcTimestampMs(s.observedAt) : null;
+    if (s.status === 'live') {
+      liveFeedCount += 1;
+      liveObjectCount += s.objectCount;
+      if (ms !== null && s.observedAt && ms >= liveObservedMs) {
+        liveObservedMs = ms;
+        liveObservedAt = s.observedAt;
+      }
+    } else if (s.status === 'pinned-fallback') {
+      fallbackFeedCount += 1;
+      fallbackObjectCount += s.objectCount;
+      if (ms !== null && s.observedAt && ms <= fallbackObservedMs) {
+        fallbackObservedMs = ms;
+        fallbackObservedAt = s.observedAt;
+      }
+    } else {
+      unavailableFeedCount += 1;
+    }
+  }
+
+  if (normalizedSources.length === 0 && snapshot.freshness === 'live-edge-collected') {
+    liveObservedAt = snapshot.observedAt;
+  }
+
+  const liveAgeSec = liveObservedAt
+    ? computeFreshnessMetadata(liveObservedAt, nowMs, maxStaleSec).ageSec
+    : null;
+
+  let observedAt = snapshot.observedAt;
+  if (liveFeedCount > 0 && liveObservedAt !== null) {
+    observedAt = liveObservedAt;
+  } else if (normalizedSources.length > 0) {
+    observedAt = fallbackObservedAt ?? snapshot.observedAt;
+  }
+
+  const freshnessMeta = computeFreshnessMetadata(observedAt, nowMs, maxStaleSec);
+
+  return {
+    ...snapshot,
+    observedAt,
+    ageSec: freshnessMeta.ageSec,
+    isStale: freshnessMeta.isStale,
+    liveFeedCount,
+    fallbackFeedCount,
+    unavailableFeedCount,
+    liveObjectCount,
+    fallbackObjectCount,
+    liveObservedAt,
+    liveAgeSec,
+    fallbackObservedAt,
+    hasLiveFeeds: liveFeedCount > 0,
+    hasFallbackFeeds: fallbackFeedCount > 0,
+    sources: normalizedSources,
+  };
+}
+
 export function buildRealtimeTelemetrySnapshot(input: {
   readonly objects: readonly RealtimeOntologyObject[];
   readonly sources: readonly RealtimeSourceStatus[];
@@ -1051,16 +1174,16 @@ export function buildRealtimeTelemetrySnapshot(input: {
   readonly freshness: RealtimeFreshnessMode;
   readonly scale?: RealtimeScale | 'all';
   readonly pinnedFallbackCid?: string | null;
+  readonly snapshotVersion?: string | null;
 }): RealtimeTelemetrySnapshot {
   const nowMs = input.nowMs ?? Date.now();
   const links = buildRealtimeLinks(input.objects);
-  const freshnessMeta = computeFreshnessMetadata(input.observedAt, nowMs);
   const pinnedCid = input.pinnedFallbackCid ?? null;
-  return {
+  const base: RealtimeTelemetrySnapshot = {
     schema: REALTIME_TELEMETRY_SCHEMA,
     observedAt: input.observedAt,
-    ageSec: freshnessMeta.ageSec,
-    isStale: freshnessMeta.isStale,
+    ageSec: 0,
+    isStale: false,
     maxStaleSec: REALTIME_MAX_STALE_SEC,
     freshness: input.freshness,
     scale: input.scale ?? 'all',
@@ -1073,12 +1196,24 @@ export function buildRealtimeTelemetrySnapshot(input: {
     externalBrowserHostsRequired: Object.freeze([] as const),
     pinnedFallbackCid: pinnedCid,
     pinnedFallbackUrl: pinnedCid ? '/ipfs/' + pinnedCid : null,
+    liveFeedCount: 0,
+    fallbackFeedCount: 0,
+    unavailableFeedCount: 0,
+    liveObjectCount: 0,
+    fallbackObjectCount: 0,
+    liveObservedAt: null,
+    liveAgeSec: null,
+    fallbackObservedAt: null,
+    hasLiveFeeds: false,
+    hasFallbackFeeds: false,
+    ...(input.snapshotVersion !== undefined ? { snapshotVersion: input.snapshotVersion } : {}),
     sources: input.sources,
     objectCount: input.objects.length,
     linkCount: links.length,
     objects: input.objects,
     links,
   };
+  return refreshRealtimeSnapshotFreshness(base, nowMs);
 }
 
 export function filterRealtimeSnapshotByScale(
@@ -1087,33 +1222,27 @@ export function filterRealtimeSnapshotByScale(
   nowMs = Date.now(),
 ): RealtimeTelemetrySnapshot {
   if (!scale || scale === 'L0') {
-    const fm = computeFreshnessMetadata(snapshot.observedAt, nowMs);
-    return {
+    return refreshRealtimeSnapshotFreshness({
       ...snapshot,
       scale: scale ?? 'all',
-      ageSec: fm.ageSec,
-      isStale: fm.isStale,
       externalBrowserHostsRequired: Object.freeze([] as const),
-    };
+    }, nowMs);
   }
   const allowedFeeds = new Set<RealtimeFeedId>(feedIdsForScale(scale));
   const objects = snapshot.objects.filter((o) => allowedFeeds.has(o.sourceFeed));
   const objectIds = new Set(objects.map((o) => o.id));
   const links = snapshot.links.filter((l) => objectIds.has(l.fromId));
   const sources = snapshot.sources.filter((s) => allowedFeeds.has(s.feedId));
-  const fm = computeFreshnessMetadata(snapshot.observedAt, nowMs);
-  return {
+  return refreshRealtimeSnapshotFreshness({
     ...snapshot,
     scale,
-    ageSec: fm.ageSec,
-    isStale: fm.isStale,
     externalBrowserHostsRequired: Object.freeze([] as const),
     sources,
     objectCount: objects.length,
     linkCount: links.length,
     objects,
     links,
-  };
+  }, nowMs);
 }
 
 // ── Pinned Fallback Manifest & Featured Wiki Anchors ──

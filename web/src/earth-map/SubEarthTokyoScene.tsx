@@ -80,6 +80,17 @@ import {
   type UnifiedBuildingBimScenePack,
 } from './global-region-loader.mts';
 import type { SubEarthVertexWhatIfResult } from './sub-earth-vertex-whatif.mts';
+import {
+  TOKYO_TRAFFIC_LINK_POLYLINES,
+  computeJmaWindDriftVectors,
+  computeTokyoHumanFlowBreathing,
+  computeTokyoRidershipCorridors,
+  computeTokyoRidershipFlowParticles,
+  computeTokyoTrafficFlowParticles,
+  type TokyoFlowDot,
+  type TokyoHumanFlowBreathRing,
+  type TokyoRidershipCorridor,
+} from './living-map.mts';
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
 type DeckCoreMap = Record<string, unknown>;
@@ -150,6 +161,8 @@ export interface SubEarthTokyoSceneProps {
   readonly loadedFlagshipRegionCount?: number;
   readonly bimStoreyFilter?: BimStoreyFilterId;
   readonly bimShowMep?: boolean;
+  readonly livingMotionEnabled?: boolean;
+  readonly reducedMotion?: boolean;
   readonly onSelectRegion?: (regionId: GlobalRegionOrFallbackId) => void;
   readonly onSelectBimBuilding?: (id: GlobalBuildingId | null) => void;
   readonly onChangeBimStoreyFilter?: (filter: BimStoreyFilterId) => void;
@@ -241,18 +254,7 @@ const REGIONAL_GRID_PATHS: ReadonlyArray<{ path: [number, number][] }> = (() => 
   return lines;
 })();
 
-const TRAFFIC_LINK_POLYLINES: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>> = Object.freeze({
-  'traffic-sotobori-nb': [[139.7662, 35.6746], [139.7676, 35.6780], [139.7690, 35.6810], [139.7703, 35.6840], [139.7717, 35.6876]],
-  'traffic-sotobori-sb': [[139.7712, 35.6876], [139.7698, 35.6840], [139.7685, 35.6810], [139.7671, 35.6780], [139.7657, 35.6746]],
-  'traffic-gyoko': [[139.7595, 35.68195], [139.7618, 35.68165], [139.7639, 35.68135], [139.76494, 35.68124]],
-  'traffic-eitai': [[139.7568, 35.6861], [139.7625, 35.6849], [139.7664, 35.6842], [139.7708, 35.6832], [139.7755, 35.6821]],
-  'traffic-yaesu': [[139.7681, 35.6806], [139.7702, 35.6800], [139.7728, 35.6793], [139.7756, 35.6786]],
-  'traffic-naka-dori': [[139.7606, 35.6752], [139.7617, 35.6781], [139.7628, 35.6811], [139.7638, 35.6841], [139.7646, 35.6865]],
-  'traffic-uchibori': [[139.7574, 35.6752], [139.7586, 35.6792], [139.7598, 35.6832], [139.7606, 35.6872]],
-  'traffic-harumi': [[139.7582, 35.6752], [139.7622, 35.6736], [139.7664, 35.6720], [139.7702, 35.6705]],
-  'traffic-chuo': [[139.7712, 35.6755], [139.7724, 35.6790], [139.7736, 35.6824], [139.7745, 35.6848]],
-  'traffic-kajibashi': [[139.7620, 35.6781], [139.7652, 35.6774], [139.7680, 35.6768], [139.7718, 35.6760]],
-});
+const TRAFFIC_LINK_POLYLINES = TOKYO_TRAFFIC_LINK_POLYLINES;
 
 const PRIORITY_L2_BUILDING_SLUGS = new Set([
   'bldg-tokyo-station-marunouchi',
@@ -538,6 +540,8 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     loadedFlagshipRegionCount = 0,
     bimStoreyFilter = 'all',
     bimShowMep = true,
+    livingMotionEnabled = true,
+    reducedMotion = false,
     onSelectRegion,
     onSelectBimBuilding,
     onChangeBimStoreyFilter,
@@ -779,6 +783,38 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     : Math.max(liveBlend.bandWeights['L-2.5'], activeBand === 'L-2' ? 0.65 : 0);
   const wStreet = activeBand === 'L-3' ? 1 : liveBlend.bandWeights['L-3'];
   const isShowDynamic = activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' || activeBand === 'L-3' || liveBlend.log10Km <= 0.72;
+
+  // Calm throttled (~15 fps) animation phase strictly for Tokyo dynamic layers when motion is active.
+  const [flowPhaseSec, setFlowPhaseSec] = useState<number>(0);
+  useEffect(() => {
+    const animate = isTokyoRegion && isShowDynamic && livingMotionEnabled && !reducedMotion && activeBand !== 'L-0.5';
+    if (!animate || typeof requestAnimationFrame === 'undefined') return;
+    let rafId = 0;
+    let startTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let lastEmit = 0;
+    const tick = (ts: number) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      if (ts - lastEmit >= 66) {
+        lastEmit = ts;
+        setFlowPhaseSec((ts - startTs) / 1000);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isTokyoRegion, isShowDynamic, livingMotionEnabled, reducedMotion, activeBand]);
+
+  const ridershipFlows = useMemo(
+    () => dynamicSnapshot?.stationRidershipFlows ?? [],
+    [dynamicSnapshot],
+  );
+  const ridershipCorridors = useMemo(
+    () => computeTokyoRidershipCorridors(ridershipFlows),
+    [ridershipFlows],
+  );
 
   const unifiedBimPack = useMemo<UnifiedBuildingBimScenePack | null>(() => {
     if (isTokyoRegion && activeBimPack) return normalizeTokyoPackToUnified(activeBimPack);
@@ -1620,6 +1656,135 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
       }));
     }
 
+    // 6b. Calm Living Flow Animations (k>=15 aggregate human-flow breathing, station ridership, traffic dots, JMA wind drift)
+    if (isTokyoRegion && isShowDynamic && activeBand !== 'L-0.5') {
+      const flowActive = livingMotionEnabled && !reducedMotion;
+      if (overlays.humanFlow && flowMeshes.length > 0 && ScatterplotLayer && flowActive) {
+        const breathRings = computeTokyoHumanFlowBreathing(flowMeshes, flowPhaseSec);
+        if (breathRings.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'dynamic-human-flow-breathing',
+            data: breathRings,
+            getPosition: (d: TokyoHumanFlowBreathRing) => [d.lon, d.lat, 8],
+            radiusUnits: 'meters',
+            getRadius: (d: TokyoHumanFlowBreathRing) => d.radiusM,
+            filled: false,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.4,
+            getLineColor: (d: TokyoHumanFlowBreathRing) =>
+              rainScenarioActive
+                ? [14, 116, 144, d.alpha]
+                : (isNight ? [232, 134, 98, d.alpha] : [181, 71, 47, d.alpha]),
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+            updateTriggers: { getRadius: [flowPhaseSec], getLineColor: [flowPhaseSec, rainScenarioActive, isNight] },
+          }));
+        }
+      }
+      if (overlays.humanFlow && ridershipCorridors.length > 0) {
+        if (PathLayer) {
+          built.push(new PathLayer({
+            id: 'dynamic-ridership-corridors',
+            data: ridershipCorridors,
+            getPath: (d: TokyoRidershipCorridor) => d.path,
+            getWidth: activeBand === 'L-1.5' ? 3.0 : 2.2,
+            widthUnits: 'pixels',
+            capRounded: true,
+            getColor: (d: TokyoRidershipCorridor) => {
+              if (d.rid === selectedRid) return [185, 56, 21, 245];
+              if (d.colorKey === 'shinkansen') return isNight ? [96, 165, 250, 145] : [44, 95, 124, 145];
+              if (d.colorKey === 'metro') return isNight ? [251, 146, 60, 138] : [181, 71, 47, 138];
+              return isNight ? [148, 163, 184, 132] : [34, 32, 29, 118];
+            },
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: true,
+            onClick: (info: { object?: TokyoRidershipCorridor }) => {
+              if (info.object) {
+                onSelectObject(info.object.rid, {
+                  label: `${info.object.stationNameJa} (${info.object.directionLabel})`,
+                  kind: ':flow/StationRidershipFlow',
+                });
+              }
+            },
+          }));
+        }
+        if (ScatterplotLayer && flowActive) {
+          const riderDots = computeTokyoRidershipFlowParticles(ridershipFlows, flowPhaseSec);
+          if (riderDots.length > 0) {
+            built.push(new ScatterplotLayer({
+              id: 'dynamic-ridership-flow-dots',
+              data: riderDots,
+              getPosition: (d: TokyoFlowDot) => [d.lon, d.lat, d.alt],
+              radiusUnits: 'pixels',
+              getRadius: 3.1,
+              getFillColor: (d: TokyoFlowDot) => {
+                if (d.colorKey === 'shinkansen') return isNight ? [125, 211, 252, 225] : [44, 95, 124, 215];
+                if (d.colorKey === 'metro') return isNight ? [253, 186, 116, 220] : [181, 71, 47, 210];
+                return isNight ? [226, 232, 240, 215] : [34, 32, 29, 195];
+              },
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 0.9,
+              getLineColor: isNight ? [11, 14, 22, 180] : [249, 246, 238, 220],
+              parameters: { depthCompare: 'always', depthWriteEnabled: false },
+              pickable: true,
+              onClick: (info: { object?: TokyoFlowDot }) => {
+                if (info.object) {
+                  onSelectObject(info.object.rid, {
+                    label: info.object.label,
+                    kind: ':flow/StationRidershipFlow',
+                  });
+                }
+              },
+              updateTriggers: { getPosition: [flowPhaseSec] },
+            }));
+          }
+        }
+      }
+      if (overlays.traffic && trafficLinks.length > 0 && ScatterplotLayer && flowActive) {
+        const trafficDots = computeTokyoTrafficFlowParticles(trafficLinks, TRAFFIC_LINK_POLYLINES, flowPhaseSec);
+        if (trafficDots.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'dynamic-traffic-flow-dots',
+            data: trafficDots,
+            getPosition: (d: TokyoFlowDot) => [d.lon, d.lat, d.alt],
+            radiusUnits: 'pixels',
+            getRadius: 2.6,
+            getFillColor: (d: TokyoFlowDot) => {
+              if (d.colorKey === 'congested') return isNight ? [251, 146, 60, 235] : [181, 71, 47, 225];
+              if (d.colorKey === 'moderate') return isNight ? [250, 204, 21, 220] : [156, 107, 31, 215];
+              return isNight ? [94, 234, 212, 215] : [61, 107, 79, 210];
+            },
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 0.8,
+            getLineColor: isNight ? [15, 23, 42, 180] : [250, 246, 238, 220],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+            updateTriggers: { getPosition: [flowPhaseSec] },
+          }));
+        }
+      }
+      if (overlays.weather && dynamicSnapshot?.weather && PathLayer && flowActive) {
+        const windSegs = computeJmaWindDriftVectors(dynamicSnapshot.weather, flowPhaseSec);
+        if (windSegs.length > 0) {
+          built.push(new PathLayer({
+            id: 'dynamic-weather-wind-vectors',
+            data: windSegs,
+            getPath: (d: { path: ReadonlyArray<readonly [number, number, number]> }) => d.path,
+            getWidth: 1.25,
+            widthUnits: 'pixels',
+            capRounded: true,
+            getColor: isNight ? [125, 178, 208, 128] : [44, 95, 124, 118],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+            updateTriggers: { getPath: [flowPhaseSec] },
+          }));
+        }
+      }
+    }
+
     // 7. Smooth Rising L-2 / L-3 Extruded 3D PLATEAU Buildings (elevationScale: 0 -> 1!)
     // When a BIM building is selected at L-2.5..L-3, exclude its opaque box so stacked 3D storey slices shine cleanly.
     if (isTokyoRegion && l2Data && PolygonLayer && wBuildings > 0.02 && activeBand !== 'L-0.5') {
@@ -2346,8 +2511,14 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     l2Data,
     l3Data,
     flowMeshes,
+    ridershipFlows,
+    ridershipCorridors,
+    dynamicSnapshot?.weather,
     undergroundPassages,
     trafficLinks,
+    livingMotionEnabled,
+    reducedMotion,
+    flowPhaseSec,
     urbanEvents,
     vehicles,
     overlays,
@@ -2474,6 +2645,12 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
             }
             if (lid === 'dynamic-human-flow-mesh' || lid === 'dynamic-human-flow-columns') {
               return { text: `${String(obj.districtJa ?? '')} 250m: ${String(obj.aggregateCount ?? '')}人 (k≥${String(obj.kAnonymityMin ?? 15)} 匿名集計・地下割合 ${String(obj.undergroundSharePct ?? 0)}%)` };
+            }
+            if (lid === 'dynamic-ridership-corridors') {
+              return { text: `${String(obj.stationNameJa ?? '')} · ${String(obj.directionLabel ?? '')} (${Math.round(Number(obj.dailyPassengersEstimate ?? 0) / 1000)}k人/日 · k≥${String(obj.kAnonymityMin ?? 15)} 匿名集計)` };
+            }
+            if (lid === 'dynamic-ridership-flow-dots') {
+              return { text: `${String(obj.label ?? '')} · ${String(obj.metricLabel ?? '')}` };
             }
             if (lid === 'dynamic-traffic-links') {
               return { text: `${String(obj.labelJa ?? '')} · ${String(obj.volumeVehPerHour ?? '')}台/h · ${String(obj.avgSpeedKmH ?? '')}km/h · 大型車 ${String(obj.heavyVehicleRatioPct ?? '')}%` };

@@ -173,6 +173,8 @@ export interface DynamicSnapshotApiResponse {
   readonly schema: string;
   readonly region: string;
   readonly freshness: 'live-jma-edge' | 'pinned-ipfs-fallback';
+  readonly snapshotVersion?: string | null;
+  readonly etag?: string | null;
   readonly observedAt: string;
   readonly ageSec?: number;
   readonly isStale?: boolean;
@@ -669,13 +671,14 @@ export async function loadDynamicMobilitySnapshot(
   opts: {
     readonly baseUrl?: string;
     readonly mode?: 'live' | 'pinned';
+    readonly forceRefresh?: boolean;
     readonly fetchImpl?: typeof fetch;
   } = {},
 ): Promise<DynamicSnapshotApiResponse> {
   const mode = opts.mode ?? 'live';
   const url = resolveSameOriginDynamicSnapshotUrl(mode, opts.baseUrl ?? '');
   const useCache = !opts.fetchImpl;
-  if (useCache && dynamicSnapshotCache.has(url)) {
+  if (useCache && !opts.forceRefresh && dynamicSnapshotCache.has(url)) {
     return dynamicSnapshotCache.get(url)!;
   }
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch.bind(globalThis);
@@ -709,8 +712,15 @@ export async function loadDynamicMobilitySnapshot(
     readonly graph?: DynamicMobilityGraphPayload;
   };
   const synthesized = synthesizeDynamicGraphFromSnapshot(raw);
+  const etag = res.headers?.get?.('etag') ?? null;
   const verified: DynamicSnapshotApiResponse = {
     ...raw,
+    etag,
+    snapshotVersion: typeof raw.snapshotVersion === 'string' && raw.snapshotVersion.length > 0
+      ? raw.snapshotVersion
+      : etag
+        ? etag.replace(/^W\//, '').replace(/^"|"$/g, '')
+        : null,
     graph: synthesized,
   };
   if (useCache) dynamicSnapshotCache.set(url, verified);
