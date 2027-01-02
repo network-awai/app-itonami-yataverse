@@ -44,7 +44,8 @@ export function domainOfEmail(email: string): string | null {
   return domain && isDomainLike(domain) ? domain : null;
 }
 
-const EMAIL_RE =
+/** Shared deterministic email pattern (streaming extractors must reuse this). */
+export const EMAIL_RE =
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 /**
