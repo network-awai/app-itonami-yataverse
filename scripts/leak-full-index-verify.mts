@@ -190,22 +190,33 @@ async function passExtractFile(params: {
   let memberSize = 0;
   let memberHash = crypto.createHash('sha256');
   let extractor: FullMemberEmailExtractor | null = null;
+  // Per-member dedupe is external (spill + sort -u): a member can hold tens
+  // of millions of unique emails, and an in-memory seen set OOM-killed the
+  // verifier on file 4 (Games combos). Extractor runs with dedupe:false.
+  let spillW: BatchWriter | null = null;
+  let spillPath = '';
+  let memberSeq = 0;
+  interface FlushItem { spill: string; memberKey: string; size: number; sha256: string; hasPasswordKeyword: boolean }
+  const flushQueue: FlushItem[] = [];
 
-  const scanner = new TarStreamScanner({
-    onMemberStart: (name, size) => {
-      memberName = name;
-      memberSize = size;
-      memberHash = crypto.createHash('sha256');
-      extractor = new FullMemberEmailExtractor({
-        onEmail: (email) => {
+  const processFlush = async (item: FlushItem): Promise<void> => {
+    let uniqueCount = 0;
+    if (fs.existsSync(item.spill)) {
+      const { spawn } = await import('node:child_process');
+      const { createInterface } = await import('node:readline');
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn('sort', ['-u', item.spill], { stdio: ['ignore', 'pipe', 'pipe'] });
+        const rl = createInterface({ input: child.stdout });
+        rl.on('line', (h) => {
+          if (!h) return;
+          uniqueCount++;
           entryCount++;
-          const h = emailHash16(email);
           hashesW.write(h);
           if (!publishedKeys) {
             missing++;
             return;
           }
-          const key = diffKey(h, archiveId, `${archiveId}::${memberName}`);
+          const key = diffKey(h, archiveId, item.memberKey);
           if (publishedKeys.has(key)) {
             publishedKeys.delete(key);
             matchedW.write(key);
@@ -213,6 +224,39 @@ async function passExtractFile(params: {
           } else {
             missing++;
           }
+        });
+        child.on('error', reject);
+        child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`leak-full-verify-sort-failed:${code}`))));
+      });
+      fs.rmSync(item.spill, { force: true });
+    }
+    const summary: MemberSummary = {
+      archiveId,
+      memberPath: item.memberKey,
+      byteSize: item.size,
+      memberSha256: item.sha256,
+      emailCount: uniqueCount,
+      hasPasswordKeyword: item.hasPasswordKeyword,
+    };
+    membersList.push(summary);
+    membersW.write(JSON.stringify(summary));
+  };
+  const drainFlushes = async (): Promise<void> => {
+    while (flushQueue.length) await processFlush(flushQueue.shift()!);
+  };
+
+  const scanner = new TarStreamScanner({
+    onMemberStart: (name, size) => {
+      memberName = name;
+      memberSize = size;
+      memberHash = crypto.createHash('sha256');
+      spillPath = path.join(outDir, `files/${params.fileIndex}.member-${memberSeq++}.spill`);
+      fs.rmSync(spillPath, { force: true });
+      spillW = new BatchWriter(spillPath);
+      extractor = new FullMemberEmailExtractor({
+        dedupe: false,
+        onEmail: (email) => {
+          spillW?.write(emailHash16(email));
         },
       });
     },
@@ -221,17 +265,16 @@ async function passExtractFile(params: {
       extractor?.push(chunk);
     },
     onMemberEnd: () => {
-      const emailCount = extractor?.finish() ?? 0;
-      const summary: MemberSummary = {
-        archiveId,
-        memberPath: `${archiveId}::${memberName}`,
-        byteSize: memberSize,
-        memberSha256: memberHash.digest('hex'),
-        emailCount,
+      extractor?.finish();
+      spillW?.flush();
+      flushQueue.push({
+        spill: spillPath,
+        memberKey: `${archiveId}::${memberName}`,
+        size: memberSize,
+        sha256: memberHash.digest('hex'),
         hasPasswordKeyword: extractor?.hasPasswordKeyword ?? false,
-      };
-      membersList.push(summary);
-      membersW.write(JSON.stringify(summary));
+      });
+      spillW = null;
       extractor = null;
     },
   });
@@ -265,8 +308,12 @@ async function passExtractFile(params: {
 
   const gz = createGunzip();
   Readable.from(plainChunks()).pipe(gz);
-  for await (const out of gz) scanner.push(out as Buffer);
+  for await (const out of gz) {
+    scanner.push(out as Buffer);
+    await drainFlushes();
+  }
   scanner.finish();
+  await drainFlushes();
   matchedW.flush();
   hashesW.flush();
   membersW.flush();

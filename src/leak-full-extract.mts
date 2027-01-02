@@ -16,10 +16,16 @@ import { EMAIL_RE, normalizeEmail } from './leak-email-lookup.mts';
 export const EXTRACTOR_RETAIN_CHARS = 1024;
 
 export interface FullMemberExtractorOpts {
-  /** Called once per unique normalized email in the member. */
+  /** Called once per unique normalized email in the member (or per match when dedupe is false). */
   onEmail: (email: string) => void;
   /** Called when a password keyword appears in the decoded member text. */
   onPasswordKeyword?: () => void;
+  /**
+   * In-memory per-member dedupe (default true). Pass false for members that
+   * may hold tens of millions of unique emails: the seen set would OOM the
+   * heap, so callers dedupe externally (spill + sort -u) instead.
+   */
+  dedupe?: boolean;
 }
 
 const PASSWORD_KEYWORDS = ['password', 'passwd', 'pwd', 'passwort', 'motdepasse'];
@@ -37,11 +43,12 @@ export class FullMemberEmailExtractor {
   private keywordCarry = '';
   private keywordHit = false;
   private finished = false;
+  private emitted = 0;
 
   constructor(opts: FullMemberExtractorOpts) { this.opts = opts; }
 
   get emailCount(): number {
-    return this.seen.size;
+    return this.emitted;
   }
 
   get hasPasswordKeyword(): boolean {
@@ -64,7 +71,7 @@ export class FullMemberEmailExtractor {
       this.text += tail;
       this.drain(true);
     }
-    return this.seen.size;
+    return this.emitted;
   }
 
   private scanKeywords(decoded: string): void {
@@ -95,8 +102,12 @@ export class FullMemberEmailExtractor {
       consumed = end;
       const email = normalizeEmail(m[0]);
       if (email.length > 320) continue;
-      if (!this.seen.has(email)) {
+      if (this.opts.dedupe === false) {
+        this.emitted++;
+        this.opts.onEmail(email);
+      } else if (!this.seen.has(email)) {
         this.seen.add(email);
+        this.emitted++;
         this.opts.onEmail(email);
       }
     }

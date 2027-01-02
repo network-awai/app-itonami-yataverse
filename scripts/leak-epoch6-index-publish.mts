@@ -194,7 +194,7 @@ async function main(): Promise<void> {
   let partLen = 0;
   let entries = 0;
   let firstEntry = true;
-  const emitText = async (s: string): Promise<void> => {
+  const emitOnce = async (s: string): Promise<void> => {
     const b = Buffer.from(s, 'utf8');
     indexHash.update(b);
     indexBytes += b.length;
@@ -208,6 +208,14 @@ async function main(): Promise<void> {
       partLen = rest.length;
     }
   };
+  // Serialize emitText: sort-output line handlers fire concurrently, and
+  // part assembly must stay in stream order.
+  let emitChain: Promise<void> = Promise.resolve();
+  const emitText = (s: string): Promise<void> => {
+    const p = emitChain.then(() => emitOnce(s));
+    emitChain = p.catch(() => {});
+    return p;
+  };
 
   const spillFile = path.join(outDir, 'member.spill.tmp');
   try {
@@ -219,25 +227,23 @@ async function main(): Promise<void> {
       let memberSize = 0;
       let memberHash = crypto.createHash('sha256');
       let extractor: FullMemberEmailExtractor | null = null;
-      let pending: string[] = [];
-      let pendingChars = 0;
+      let spillBuf = '';
       const scanner = new TarStreamScanner({
         onMemberStart: (name, size) => {
           memberName = name;
           memberSize = size;
           memberHash = crypto.createHash('sha256');
-          pending = [];
-          pendingChars = 0;
+          spillBuf = '';
           fs.rmSync(spillFile, { force: true });
+          // dedupe:false + spill sort -u: in-memory seen sets OOM on members
+          // with tens of millions of unique emails (see verify script).
           extractor = new FullMemberEmailExtractor({
+            dedupe: false,
             onEmail: (email) => {
-              const line = `${emailHash16(email)}\t${domainOfEmail(email) ?? ''}`;
-              pending.push(line);
-              pendingChars += line.length + 1;
-              if (pendingChars >= 8 * 1024 * 1024) {
-                fs.appendFileSync(spillFile, pending.join('\n') + '\n', { mode: 0o600 });
-                pending = [];
-                pendingChars = 0;
+              spillBuf += `${emailHash16(email)}\t${domainOfEmail(email) ?? ''}\n`;
+              if (spillBuf.length >= 4 * 1024 * 1024) {
+                fs.appendFileSync(spillFile, spillBuf, { mode: 0o600 });
+                spillBuf = '';
               }
             },
           });
@@ -248,20 +254,57 @@ async function main(): Promise<void> {
         },
         onMemberEnd: () => {
           extractor?.finish();
-          const memberSha256 = memberHash.digest('hex');
-          const memberKey = `${archiveId}::${memberName}`;
-          const lines: string[] = [];
-          if (fs.existsSync(spillFile)) {
-            for (const line of fs.readFileSync(spillFile, 'utf8').split('\n')) if (line) lines.push(line);
-            fs.rmSync(spillFile, { force: true });
+          if (spillBuf) {
+            fs.appendFileSync(spillFile, spillBuf, { mode: 0o600 });
+            spillBuf = '';
           }
-          lines.push(...pending);
-          pending = [];
-          // Deferred to a microtask queue via emitText calls below (member end is sync in scanner).
-          memberFlushes.push({ lines, memberKey, archiveId, memberSha256, size: memberSize });
+          memberFlushes.push({
+            spill: spillFile,
+            memberKey: `${archiveId}::${memberName}`,
+            archiveId,
+            memberSha256: memberHash.digest('hex'),
+            size: memberSize,
+          });
         },
       });
-      const memberFlushes: Array<{ lines: string[]; memberKey: string; archiveId: string; memberSha256: string; size: number }> = [];
+      const memberFlushes: Array<{ spill: string; memberKey: string; archiveId: string; memberSha256: string; size: number }> = [];
+      const drainFlushes = async (): Promise<void> => {
+        while (memberFlushes.length) {
+          const f = memberFlushes.shift()!;
+          if (!fs.existsSync(f.spill)) continue;
+          const { spawn } = await import('node:child_process');
+          const { createInterface } = await import('node:readline');
+          await new Promise<void>((resolve, reject) => {
+            const child = spawn('sort', ['-u', f.spill], { stdio: ['ignore', 'pipe', 'pipe'] });
+            const rl = createInterface({ input: child.stdout });
+            const pendingLines: Promise<void>[] = [];
+            rl.on('line', (line) => {
+              if (!line) return;
+              const tab = line.indexOf('\t');
+              const entry = {
+                emailHash16: line.slice(0, tab),
+                domain: line.slice(tab + 1),
+                memberPath: f.memberKey,
+                archiveId: f.archiveId,
+                memberSha256: f.memberSha256,
+                byteSize: f.size,
+              };
+              pendingLines.push(emitText((firstEntry ? '' : ',') + JSON.stringify(entry) + '\n').then(() => {
+                firstEntry = false;
+                entries++;
+              }));
+            });
+            child.on('error', reject);
+            child.on('close', async (code) => {
+              try {
+                await Promise.all(pendingLines);
+                code === 0 ? resolve() : reject(new Error(`leak-epoch6-index-sort-failed:${code}`));
+              } catch (e) { reject(e); }
+            });
+          });
+          fs.rmSync(f.spill, { force: true });
+        }
+      };
 
       const fileHash = crypto.createHash('sha256');
       let plainTotal = 0;
@@ -292,42 +335,10 @@ async function main(): Promise<void> {
       Readable.from(plainChunks()).pipe(gz);
       for await (const out of gz) {
         scanner.push(out as Buffer);
-        while (memberFlushes.length) {
-          const f = memberFlushes.shift()!;
-          for (const line of f.lines) {
-            const tab = line.indexOf('\t');
-            const entry = {
-              emailHash16: line.slice(0, tab),
-              domain: line.slice(tab + 1),
-              memberPath: f.memberKey,
-              archiveId: f.archiveId,
-              memberSha256: f.memberSha256,
-              byteSize: f.size,
-            };
-            await emitText((firstEntry ? '' : ',') + JSON.stringify(entry) + '\n');
-            firstEntry = false;
-            entries++;
-          }
-        }
+        await drainFlushes();
       }
       scanner.finish();
-      while (memberFlushes.length) {
-        const f = memberFlushes.shift()!;
-        for (const line of f.lines) {
-          const tab = line.indexOf('\t');
-          const entry = {
-            emailHash16: line.slice(0, tab),
-            domain: line.slice(tab + 1),
-            memberPath: f.memberKey,
-            archiveId: f.archiveId,
-            memberSha256: f.memberSha256,
-            byteSize: f.size,
-          };
-          await emitText((firstEntry ? '' : ',') + JSON.stringify(entry) + '\n');
-          firstEntry = false;
-          entries++;
-        }
-      }
+      await drainFlushes();
       if (plainTotal !== file.length || fileHash.digest('hex') !== file.plainSha256) {
         throw new Error(`leak-epoch6-index-file-sha256-mismatch:${file.path}`);
       }

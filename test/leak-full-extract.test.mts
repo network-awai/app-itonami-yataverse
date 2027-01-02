@@ -38,6 +38,15 @@ test('extractor finds emails past the epoch5 24KB sampling window', () => {
   assert.deepEqual(extractEmails(text.slice(0, 24000)), []);
 });
 
+test('extractor with dedupe:false emits every match for external dedupe', () => {
+  const out: string[] = [];
+  const ex = new FullMemberEmailExtractor({ dedupe: false, onEmail: (e) => out.push(e) });
+  ex.push(new TextEncoder().encode('a@example.com a@example.com b@example.net'));
+  ex.finish();
+  assert.deepEqual(out.sort(), ['a@example.com', 'a@example.com', 'b@example.net']);
+  assert.equal(ex.emailCount, 3);
+});
+
 test('extractor detects password keywords across chunk boundaries', () => {
   let hits = 0;
   const ex = new FullMemberEmailExtractor({ onEmail: () => {}, onPasswordKeyword: () => { hits++; } });
