@@ -28,6 +28,8 @@ import {
   runClientMapSql,
   selectNonOverlappingLabels,
 } from '../web/src/kinyu-hojin-map/map-logic.mts';
+import { selectFrontHemisphereGlobeLabels } from '../web/src/kinyu-hojin-map/globe-labels.mts';
+import { getHydratedWaveOverlays20261229 } from '../web/src/kinyu-hojin-map/overlays-loader.mts';
 import {
   KINYU_HOJIN_MAP_CACHE_HEADER,
   KINYU_HOJIN_MAP_CSP,
@@ -42,8 +44,10 @@ import { createDefaultOntologySnapshot } from '../src/ontology-viz.mts';
 import { ENV, NOW, fakeStore } from './worker-fixtures.mts';
 
 const FORBIDDEN_TOKENS = /jp-go-dds|jp_go_dds|dds\.lock|dds\.css|dads-|kotobase\.net|gftd|mithril/i;
+const PRIVATE_REPO_LEAK_RE = /cloud-itonami|network-awai-apex|west-manifest|com-junkawasaki|docs\/evidence|docs\/global-payment-rails|(?:^|[\s"'`:])scripts\//i;
+const BANNED_NONCOMMERCIAL_RE = /opensanctions|cc[- ]?by[- ]?nc|by-nc|cc[- ]?by[- ]?nd|by-nd|un[-_ ]?sc\s+bulk|security council.*bulk|non-?commercial/i;
 
-test('dataset schema, SHA-256 digest, storage guards, and zero forbidden tokens', () => {
+test('dataset schema, SHA-256 digest, storage guards, default globe-3d, and zero forbidden tokens', () => {
   const d = KINYU_HOJIN_MAP_DATA;
   assert.equal(d.schemaVersion, KINYU_HOJIN_MAP_SCHEMA_VERSION);
   assert.equal(d.guards.storageBackend, 'backblaze-b2');
@@ -55,8 +59,11 @@ test('dataset schema, SHA-256 digest, storage guards, and zero forbidden tokens'
   assert.equal(d.guards.zeroDurableObjects, true);
   assert.equal(d.guards.fullTextBytesHeld, 0);
   assert.equal(d.guards.externalMapApiUsed, false);
-  assert.equal(d.guards.defaultView, 'map');
-  assert.deepEqual(d.guards.foundryCompatibleViews, ['map', 'vertex', 'object-view']);
+  assert.equal(d.guards.defaultProjection, 'globe-3d');
+  assert.equal(d.guards.defaultView, 'globe-3d');
+  assert.equal(d.guards.commercialOkOnly, true);
+  assert.equal(d.guards.ncBulkExcluded, true);
+  assert.deepEqual(d.guards.foundryCompatibleViews, ['globe-3d', 'map', 'vertex', 'object-view']);
   assert.equal(d.provenance.baseMapBlockCid, 'bafkreieif7bmrdeglutkvsqaycc7cjlss2ueyx2fjd6f3srzd47el336tq');
   assert.equal(d.provenance.baseMapGunzipSha256, '3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb');
 
@@ -80,8 +87,76 @@ test('dataset schema, SHA-256 digest, storage guards, and zero forbidden tokens'
   assert.equal(WORLD_GEOMETRY.baseMapBlockCid, 'bafkreieif7bmrdeglutkvsqaycc7cjlss2ueyx2fjd6f3srzd47el336tq');
   assert.equal(WORLD_GEOMETRY.license, 'Public-Domain-CC0');
 
-  // Track 1 (AWAI-4714 PR #546) & Track 2 (AWAI-4716 PR #547) merged overlay provenance
-  assert.deepEqual(d.trackOverlays, { awai4714: 'merged', awai4716: 'merged' });
+  // Track 1 (AWAI-4714 PR #546), Track 2 (AWAI-4716 PR #547), Wave 4 (AWAI-4777) & Shijo Wave 2 (AWAI-4775)
+  assert.deepEqual(d.trackOverlays, {
+    awai4714: 'merged',
+    awai4716: 'merged',
+    awai4777Wave4: 'merged',
+    awai4775ShijoWave2: 'merged',
+  });
+  const w4 = d.provenance.hojinWave4;
+  assert.ok(w4, 'hojinWave4 provenance required');
+  assert.equal(w4.sourceSha256, '484b42b29a081f542692cd8656dc4dedb9df5cb87130eefc690926aaead2c3a4');
+  assert.equal(w4.exportDigestSha256, '14a79914298282cbd717f69a82fcb35046767f08a56b6d2bd86d48793b7a027d');
+  assert.equal(w4.totalPoints, 1568);
+  assert.equal(w4.issuers, 1000);
+  assert.equal(w4.nonprofits, 550);
+  assert.equal(w4.exchanges, 18);
+  assert.equal(w4.arcsCount, 53);
+  assert.equal(w4.esmaFirdsPacked, 17459);
+  assert.equal(w4.craCollected, 79174);
+  assert.equal(w4.craDenominator, 79174);
+  assert.equal(w4.acncCollected, 65355);
+  assert.equal(w4.acncDenominator, 65355);
+  assert.equal(w4.geonamesSampleSize, 158045);
+  assert.equal(w4.multiHopNodesPacked, 7716);
+  assert.equal(w4.multiHopEdgesPacked, 6018);
+  assert.equal(w4.commercialOkOnly, true);
+
+  const sw2 = d.provenance.shijoWave2;
+  assert.ok(sw2, 'shijoWave2 provenance required');
+  assert.equal(sw2.sourceSha256, 'a393cfc1db1c080624b775524f9b62f98494e20e477554c7e686ae598dfe73cb');
+  assert.equal(sw2.exportDigestSha256, 'caa9f1e4074e54722162f1cda4ea55faaeefa14d512fa622b302dfd2f4a39834');
+  assert.equal(sw2.venuesCount, 23);
+  assert.equal(sw2.countriesMapped, 31);
+  assert.equal(sw2.countriesUnmeasured, 1);
+  assert.deepEqual(sw2.unmeasuredCountryIds, ['TW']);
+  assert.equal(sw2.arcsCount, 8);
+  assert.equal(sw2.wssTicksTotal, 1081);
+  assert.equal(sw2.wssCoinbaseTicks, 276);
+  assert.equal(sw2.wssKrakenTicks, 805);
+  assert.equal(sw2.wssValidIntervals, 424);
+  assert.equal(sw2.marketGraphNodes, 27100);
+  assert.equal(sw2.marketGraphEdges, 51612);
+  assert.equal(sw2.timeAxis.mode, 'physical-x-ledger-valid-interval');
+
+  assert.equal(d.provenance.lodScale?.defaultScale, 'L0-earth-surface');
+  assert.equal(d.provenance.lodScale?.celestialComputeSkippedAtL0, true);
+
+  // KOTOBA-1123 & AWAI-5164 hygiene on serialized dataset
+  const serializedD = JSON.stringify(d);
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(serializedD), `KOTOBA-1123 private repo leak: ${serializedD.match(PRIVATE_REPO_LEAK_RE)?.[0]}`);
+  assert.ok(!BANNED_NONCOMMERCIAL_RE.test(serializedD), `AWAI-5164 banned non-commercial string: ${serializedD.match(BANNED_NONCOMMERCIAL_RE)?.[0]}`);
+
+  // Hydrated 2026-12-29 overlay tuples integrity & zero NaN coords
+  const ov = getHydratedWaveOverlays20261229();
+  assert.equal(ov.hojinPoints.length, 1568);
+  assert.equal(new Set(ov.hojinPoints.map((p) => p.pointId)).size, 1568);
+  assert.equal(ov.hojinArcs.length, 53);
+  assert.equal(ov.shijoVenues.length, 23);
+  assert.equal(ov.shijoCountries.length, 31);
+  assert.equal(ov.shijoArcs.length, 8);
+  for (const p of ov.hojinPoints) {
+    assert.ok(Number.isFinite(p.lat) && p.lat >= -90 && p.lat <= 90, p.pointId);
+    assert.ok(Number.isFinite(p.lon) && p.lon >= -180 && p.lon <= 180, p.pointId);
+  }
+  for (const v of ov.shijoVenues) {
+    assert.ok(Number.isFinite(v.lat) && v.lat >= -90 && v.lat <= 90, v.venueId);
+    assert.ok(Number.isFinite(v.lon) && v.lon >= -180 && v.lon <= 180, v.venueId);
+  }
+  const ovRaw = fs.readFileSync(path.resolve('web/src/kinyu-hojin-map/overlays-20261229.generated.mts'), 'utf8');
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(ovRaw), 'KOTOBA-1123 leak in overlays-20261229.generated.mts');
+  assert.ok(!BANNED_NONCOMMERCIAL_RE.test(ovRaw), 'AWAI-5164 banned string in overlays-20261229.generated.mts');
   const t1 = d.provenance.track1Wave2;
   assert.ok(t1, 'track1Wave2 provenance required');
   assert.equal(t1.commit, '42ecc67a0c83aee7ad147223c5f6cb1e4a2e4d59');
@@ -92,9 +167,9 @@ test('dataset schema, SHA-256 digest, storage guards, and zero forbidden tokens'
   assert.equal(t1.countriesUnmapped, 3);
   assert.equal(t1.paymentOrgsTotal, 120);
   assert.equal(t1.paymentOrgsMapped, 120);
-  assert.equal(t1.paymentOrgsObservedPrimary, 85);
+  assert.equal(t1.paymentOrgsObservedPrimary, 83);
   assert.equal(t1.paymentOrgsHypothesis, 17);
-  assert.equal(t1.paymentOrgsUnverified, 18);
+  assert.equal(t1.paymentOrgsUnverified, 20);
   assert.equal(t1.paymentOrgsSanctionedBlocked, 1);
   assert.equal(t1.corridorsTotal, 17);
   assert.equal(t1.corridorsMapped, 17);
@@ -150,6 +225,14 @@ test('zero fabricated or out-of-range coordinates; Mir sanctioned-blocked invari
   assert.equal(mir.requiresOwner, true);
   assert.equal(mir.disposition, 'reference-only');
 
+  // Track 2 live re-probe (2027-01-02T06:39Z): npci & rupay F5 WAF soft-block -> strictly unverified
+  for (const wafId of ['payrail:npci', 'payrail:rupay'] as const) {
+    const p = rails.find((x) => x.id === wafId);
+    assert.ok(p, `${wafId} must be present`);
+    assert.equal(p.epistemicStatus, 'unverified');
+    assert.equal(p.probeStatus, '200-waf-request-rejected');
+  }
+
   const mirArc = d.arcs.find((a) => a.chainId === 'chain3-mir-blocked');
   assert.ok(mirArc, 'chain3-mir-blocked arc must be present');
   assert.equal(mirArc.epistemicStatus, 'sanctioned-blocked');
@@ -186,9 +269,13 @@ test('Murakumo qwen4-35b-a3b hypotheses carry valid promptSha256 and match recei
     assert.match(h.manualReviewNote, /DT\.DOD\.DECT\.GN\.ZS/);
     assert.match(h.manualReviewNote, /GNI/);
   }
-  const receiptPath = path.resolve(d.provenance.murakumoReceiptPath);
-  assert.ok(fs.existsSync(receiptPath), 'Murakumo receipt must exist');
-  const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8')) as {
+  const receiptPath = path.resolve('docs/evidence/awai-5212-kinyu-hojin-map-murakumo-receipt.json');
+  assert.ok(fs.existsSync(receiptPath), 'AWAI-5212 Murakumo receipt must exist');
+  const receiptRaw = fs.readFileSync(receiptPath, 'utf8');
+  const receiptSha = crypto.createHash('sha256').update(receiptRaw).digest('hex');
+  assert.equal(d.provenance.murakumoReceiptSha256, receiptSha);
+  assert.equal(d.provenance.murakumoReceiptPath, `urn:sha256:${receiptSha}`);
+  const receipt = JSON.parse(receiptRaw) as {
     model: string;
     promptSha256: string;
     annotations: Array<{ subjectId: string; hypothesis: string }>;
@@ -200,7 +287,13 @@ test('Murakumo qwen4-35b-a3b hypotheses carry valid promptSha256 and match recei
     assert.ok(found, `missing embedded annotation for ${ann.subjectId}`);
     assert.equal(found.hypothesis, ann.hypothesis);
     assert.equal(found.promptSha256, receipt.promptSha256);
+    assert.ok(!/24 remain unverified/i.test(found.hypothesis), 'stale Wave 1 payment-rail text must not remain');
   }
+  const railCard = d.hypotheses.find((h) => h.id === 'awai4715:payment-rails')!;
+  assert.match(railCard.hypothesis, /\b83\b/);
+  assert.match(railCard.hypothesis, /\b17\b/);
+  assert.match(railCard.hypothesis, /\b20\b/);
+  assert.match(railCard.hypothesis, /Mir/i);
 });
 
 test('projection bounds, co-located dispersion, label collision culling, and arc geometry', () => {
@@ -272,6 +365,21 @@ test('projection bounds, co-located dispersion, label collision culling, and arc
   // Zoomed view reveals strictly more labels than default 1x world zoom
   const placedZoom3 = selectNonOverlappingLabels(candidates, 3);
   assert.ok(placedZoom3.length > placed.length, `expected zoom=3 (${placedZoom3.length}) > zoom=1 (${placed.length})`);
+
+  // 3D Globe front-hemisphere label culling keeps Mir visible and hides antipodal points
+  const globeLabels = selectFrontHemisphereGlobeLabels(
+    [
+      { id: 'payrail:mir', text: 'Mir (BLOCKED)', lon: 37.6173, lat: 55.7558, priority: 1, colorKind: 'sanctioned' },
+      { id: 'cb:ecb', text: 'ECB · Frankfurt', lon: 8.6821, lat: 50.1109, priority: 2, colorKind: 'central-bank' },
+      { id: 'antipode:rba', text: 'RBA · Sydney', lon: 151.2093, lat: -33.8688, priority: 3, colorKind: 'central-bank' },
+      { id: 'back:us', text: 'Fed · UST', lon: -77.0364, lat: 38.8951, priority: 2, colorKind: 'central-bank' },
+    ],
+    { longitude: 26, latitude: 27, zoom: 1.25 },
+    1120,
+    600,
+  );
+  assert.ok(globeLabels.some((l) => l.id === 'payrail:mir'), 'Mir must stay visible on EMEA-centered globe');
+  assert.ok(!globeLabels.some((l) => l.id === 'antipode:rba'), 'back-hemisphere Sydney must be culled');
 });
 
 test('filters, client SQL engine (0 server SQL calls + write refusal), and overlay validator', () => {
@@ -394,18 +502,25 @@ test('Worker HTTP routes, L0 edge cache, READ_DENY_CIDS fail-closed, / L-2 CSP, 
   const jsRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_PATH}/app.js`), env, deps);
   assert.equal(jsRes.status, 200);
   assert.match(jsRes.headers.get('content-type') ?? '', /javascript/);
+  const jsBody = await jsRes.text();
+  assert.ok(jsBody.includes('_GlobeView'), 'app.js must reuse deck.gl _GlobeView');
+  assert.ok(jsBody.includes('globe-3d'), 'app.js must expose globe-3d default projection');
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(jsBody), `KOTOBA-1123 private repo leak in app.js: ${jsBody.match(PRIVATE_REPO_LEAK_RE)?.[0]}`);
   const cssRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_PATH}/app.css`), env, deps);
   assert.equal(cssRes.status, 200);
   assert.match(cssRes.headers.get('content-type') ?? '', /text\/css/);
 
-  // Static monograph (?format=html) with script-src 'none'
+  // Static monograph (?format=html) with script-src 'none' & KOTOBA-1123 clean
   const monoRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_PATH}?format=html`), env, deps);
   assert.equal(monoRes.status, 200);
   assert.equal(monoRes.headers.get('content-security-policy'), KINYU_HOJIN_MAP_STATIC_CSP);
   const monoBody = await monoRes.text();
   assert.match(monoBody, /<svg /);
   assert.match(monoBody, /Mir/);
+  assert.match(monoBody, /defaultProjection=globe-3d/);
   assert.ok(!FORBIDDEN_TOKENS.test(monoBody));
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(monoBody), `KOTOBA-1123 private repo leak in static HTML: ${monoBody.match(PRIVATE_REPO_LEAK_RE)?.[0]}`);
+  assert.ok(!BANNED_NONCOMMERCIAL_RE.test(monoBody), `AWAI-5164 banned string in static HTML: ${monoBody.match(BANNED_NONCOMMERCIAL_RE)?.[0]}`);
 
   // SVG format
   const svgRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_PATH}?format=svg`), env, deps);
@@ -414,6 +529,7 @@ test('Worker HTTP routes, L0 edge cache, READ_DENY_CIDS fail-closed, / L-2 CSP, 
   const svgBody = await svgRes.text();
   assert.equal(svgBody, renderKinyuHojinMapSvg(KINYU_HOJIN_MAP_DATA));
   assert.ok(!FORBIDDEN_TOKENS.test(svgBody));
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(svgBody));
 
   // JSON endpoint with L0 edge cache miss -> hit + ETag + CORS
   const missRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`), env, deps);
@@ -421,8 +537,12 @@ test('Worker HTTP routes, L0 edge cache, READ_DENY_CIDS fail-closed, / L-2 CSP, 
   assert.equal(missRes.headers.get(KINYU_HOJIN_MAP_CACHE_HEADER), 'miss');
   assert.equal(missRes.headers.get('x-yataverse-dataset-sha256'), KINYU_HOJIN_MAP_DATA.datasetSha256);
   assert.equal(missRes.headers.get('etag'), `"${KINYU_HOJIN_MAP_DATA.datasetSha256}"`);
-  const missJson = await missRes.json() as { schemaVersion: string; datasetSha256: string };
+  const missText = await missRes.text();
+  assert.ok(!PRIVATE_REPO_LEAK_RE.test(missText), `KOTOBA-1123 private repo leak in JSON endpoint: ${missText.match(PRIVATE_REPO_LEAK_RE)?.[0]}`);
+  assert.ok(!BANNED_NONCOMMERCIAL_RE.test(missText), `AWAI-5164 banned string in JSON endpoint: ${missText.match(BANNED_NONCOMMERCIAL_RE)?.[0]}`);
+  const missJson = JSON.parse(missText) as { schemaVersion: string; datasetSha256: string; guards: { defaultProjection: string } };
   assert.equal(missJson.schemaVersion, KINYU_HOJIN_MAP_SCHEMA_VERSION);
+  assert.equal(missJson.guards.defaultProjection, 'globe-3d');
 
   const hitRes = await workerHandle(new Request(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`), env, deps);
   assert.equal(hitRes.status, 200);
@@ -436,6 +556,9 @@ test('Worker HTTP routes, L0 edge cache, READ_DENY_CIDS fail-closed, / L-2 CSP, 
     KINYU_HOJIN_MAP_DATA.provenance.track1Wave2!.v1RootCid,
     KINYU_HOJIN_MAP_DATA.provenance.track2Wave3!.ontologyCid,
     KINYU_HOJIN_MAP_DATA.provenance.track2Wave3!.snapshotV1RootCid,
+    KINYU_HOJIN_MAP_DATA.provenance.hojinWave4!.b2OntologyCid,
+    KINYU_HOJIN_MAP_DATA.provenance.shijoWave2!.b2OntologyCid,
+    KINYU_HOJIN_MAP_DATA.provenance.shijoWave2!.b2V1RootCid,
   ];
   let cacheTouched = false;
   const spyCache = {

@@ -1,0 +1,81 @@
+{
+  "ok": true,
+  "schemaVersion": "awai-5212-kinyu-hojin-map-murakumo/v1",
+  "issue": "AWAI-5212",
+  "parentIssue": "AWAI-5208",
+  "model": "qwen4-35b-a3b",
+  "epistemicStatus": "hypothesis",
+  "gatewayUsed": "local-murakumo-gateway",
+  "promptSha256": "093c21f583a23f7c70364c9ffe5b0033df74eaa145d444c33e88723c06b1a53d",
+  "inputSha256": "3d838dc8a450393ab92f79a7b40fb2520c4de842d39a6d59f7919a862b45d337",
+  "latencyMs": 32520,
+  "completionTokens": 1569,
+  "tokensPerSecond": 48.25,
+  "createdAtUtc": "2027-01-02T06:42:34.613Z",
+  "annotations": [
+    {
+      "subjectId": "global-map-overview",
+      "titleJa": "グローバル地図概観",
+      "titleEn": "Global Map Overview",
+      "hypothesis": "The globe-3d projection integrates 221 countries (218 mapped, 3 unmapped), 1568 globe points across issuers/nonprofits/exchanges, 53 arcs, and 158045 GeoNames rows at 95.82% full-match rate into a single coherent cartographic layer.",
+      "hypothesisJa": " Globe-3D投影は221カ国（218マッピング済み、3未マッピング）、発行者・非営利・取引所を統合した1568 Globe Points、53 Arcs、および158045 GeoNames行（95.82%完全一致率）を単一の整合的地図レイヤーとして統合する。",
+      "confidence": "high"
+    },
+    {
+      "subjectId": "listed-nonprofits",
+      "titleJa": "上場非営利法人",
+      "titleEn": "Listed Nonprofits",
+      "hypothesis": "550 nonprofit entities are represented as distinct globe points separate from the 1000 issuers, with CRA (79174/79174) and ACNC (65355/65355) registries providing complete corporate-registry coverage as nonprofit/corporate registries rather than sovereign macro data.",
+      "hypothesisJa": "550の非営利法人は1000の発行者とは別のGlobe Pointsとして表現され、CRA（79174/79174）およびACNC（65355/65355）レジストリは完全な法人レジストリカバレッジを提供する。これらは主権マクロではなく法人・非営利レジストリである。",
+      "confidence": "high"
+    },
+    {
+      "subjectId": "mic-exchanges",
+      "titleJa": "MIC取引所",
+      "titleEn": "MIC Exchanges",
+      "hypothesis": "2322 MIC venues (2310 mapped, 12 unmapped) from 2904 rows form the exchange layer, with 18 exchanges admitted in hojin-wave4 (5 admitted, 13 rejected), and shijo-wave2 contributing 23 venues across 31 countries with 8 arcs.",
+      "hypothesisJa": "2904行からなる2322のMIC取引所（2310マッピング済み、12未マッピング）が取引所レイヤーを形成し、hojin-wave4では18取引所が承認された（5承認、13却下）。shijo-wave2は31カ国の23会場と8 Arcsを提供する。",
+      "confidence": "high"
+    },
+    {
+      "subjectId": "central-banks",
+      "titleJa": "中央銀行",
+      "titleEn": "Central Banks",
+      "hypothesis": "210 of 253 central banks are mapped (43 unmapped), representing the sovereign monetary authority layer within the 221-country framework.",
+      "hypothesisJa": "253の中央銀行のうち210がマッピング済み（43未マッピング）であり、221カ国のフレームワーク内での主権通貨当局レイヤーを表す。",
+      "confidence": "high"
+    },
+    {
+      "subjectId": "payment-rails",
+      "titleJa": "決済レール",
+      "titleEn": "Payment Rails",
+      "hypothesis": "120 payment organizations comprise 83 observed-primary, 17 hypothesis, and 20 unverified (including npci and rupay demoted via 200-waf-request-rejected); 1 Mir entity is sanctioned-blocked (chain3-mir-blocked and edge-mir-blocked resolved=false, requiresOwner=true).",
+      "hypothesisJa": "120の決済機関は83の観測主データ、17の仮説、および20の未検証（npciとrupayは200-waf-request-rejectedによる降格を含む）で構成される。Mirは制裁ブロック済み（chain3-mir-blockedおよびedge-mir-blocked resolved=false、requiresOwner=true）。",
+      "confidence": "high"
+    },
+    {
+      "subjectId": "multihop-corridors",
+      "titleJa": "マルチホップ回廊",
+      "titleEn": "Multihop Corridors",
+      "hypothesis": "17 corridors are mapped within the payment-rails layer, supported by MultiHop graph data (7716 nodes, 6018 edges) and shijo-wave2 verified chains (191 verified, max hop 5) across 31 countries.",
+      "hypothesisJa": "17の回廊が決済レールレイヤー内でマッピングされ、MultiHopグラフデータ（7716ノード、6018エッジ）およびshijo-wave2の検証済みチェーン（191検証済み、最大ホップ5）により31カ国にわたって支えられている。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "sovereign-macro",
+      "titleJa": "主権マクロ",
+      "titleEn": "Sovereign Macro",
+      "hypothesis": "253 central banks and 221 countries (218 mapped) constitute the sovereign macro layer, distinct from the 1568 globe points which are issuer/nonprofit/exchange registries rather than sovereign macro indicators.",
+      "hypothesisJa": "253の中央銀行と221カ国（218マッピング済み）が主権マクロレイヤーを構成する。1568のGlobe Pointsは発行者・非営利・取引所レジストリであり、主権マクロ指標とは区別される。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "scheme:mir",
+      "titleJa": "Mirスキーム",
+      "titleEn": "Mir Scheme",
+      "hypothesis": "The Mir payment scheme is sanctioned-blocked as a reference-only entity (requiresOwner=true); chain3-mir-blocked and edge-mir-blocked remain resolved=false, indicating the scheme is present in the ontology but excluded from active routing.",
+      "hypothesisJa": "Mir決済スキームは制裁ブロック済みであり、参照専用エンティティとして扱う（requiresOwner=true）。chain3-mir-blockedおよびedge-mir-blockedはresolved=falseのままであり、スキームはオントロジーに存在するがアクティブルーティングから除外されている。",
+      "confidence": "high"
+    }
+  ]
+}

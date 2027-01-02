@@ -1,9 +1,14 @@
-// AWAI-4715: Interactive Yataverse Financial, Corporate & Payment Rails World Map
+// AWAI-4715 + AWAI-5212: Interactive Yataverse Financial, Corporate & Payment Rails 3D Globe
 // (/ontology/kinyu-hojin-map) in AWAI-4700 Sumi & Washi Scientific Monograph x
 // Living Research Notebook design system.
+// Default projection: deck.gl _GlobeView (globe-3d) with instant tabs for 2D Map / Vertex Graph / Object View.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import { readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mts';
+import { parseEarthMapProjection } from '../earth-map/projection-mode.mts';
+import type { GlobeViewCamera } from './globe-labels.mts';
+import { KinyuHojinGlobe3D, type GlobeOverlaySelection } from './KinyuHojinGlobe3D.js';
+import { getHydratedWaveOverlays20261229 } from './overlays-loader.mts';
 import {
   EPISTEMIC_META,
   EPISTEMIC_STATUSES,
@@ -43,10 +48,12 @@ import {
 type Selection =
   | { kind: 'point'; item: KinyuHojinMapPoint }
   | { kind: 'arc'; item: KinyuHojinMapArc }
+  | { kind: 'overlay'; item: GlobeOverlaySelection }
   | null;
 
 type InspectorTab = 'selected' | 'unmapped' | 'provenance';
 type HypFilter = 'contextual' | 'caveats' | 'track1' | 'track2' | 'all';
+type TimeAxisMode = 'unified' | 'physical' | 'ledger';
 
 interface Camera {
   cx: number;
@@ -55,6 +62,25 @@ interface Camera {
 }
 
 const DEFAULT_CAMERA: Camera = { cx: MAP_WIDTH / 2, cy: MAP_HEIGHT / 2, zoom: 1 };
+const DEFAULT_GLOBE_CAMERA: GlobeViewCamera = { longitude: 22, latitude: 24, zoom: 1.42 };
+
+const GLOBE_REGION_CAMERAS: Readonly<Record<'world' | 'americas' | 'emea' | 'apac' | 'mir', GlobeViewCamera>> = {
+  world: DEFAULT_GLOBE_CAMERA,
+  americas: { longitude: -84, latitude: 22, zoom: 1.85 },
+  emea: { longitude: 14, latitude: 46, zoom: 2.35 },
+  apac: { longitude: 122, latitude: 22, zoom: 1.95 },
+  mir: { longitude: 37.6, latitude: 55.7, zoom: 2.9 },
+};
+
+function parseInitialViewMode(): FoundryViewMode {
+  if (typeof window === 'undefined') return 'globe-3d';
+  const params = new URLSearchParams(window.location.search);
+  const rawView = (params.get('view') ?? '').trim().toLowerCase();
+  if (rawView === 'vertex') return 'vertex';
+  if (rawView === 'object-view' || rawView === 'object') return 'object-view';
+  const proj = parseEarthMapProjection(window.location.search, window.location.hash);
+  return proj === '2d' ? 'map' : 'globe-3d';
+}
 
 const REGION_CAMERAS: Readonly<Record<'world' | 'americas' | 'emea' | 'apac' | 'mir', Camera>> = {
   world: DEFAULT_CAMERA,
@@ -94,7 +120,13 @@ function badgeClass(status: EpistemicStatus): string {
 export function KinyuHojinMapApp() {
   const [theme, setTheme] = useState<YataverseTheme>(() => readStoredTheme());
   const [dataset, setDataset] = useState<KinyuHojinMapDataset>(KINYU_HOJIN_MAP_DATA);
-  const [viewMode, setViewMode] = useState<FoundryViewMode>('map');
+  const [viewMode, setViewMode] = useState<FoundryViewMode>(() => parseInitialViewMode());
+  const [globeCamera, setGlobeCamera] = useState<GlobeViewCamera>(DEFAULT_GLOBE_CAMERA);
+  const [showHojinWave4, setShowHojinWave4] = useState(true);
+  const [showShijoWave2, setShowShijoWave2] = useState(true);
+  const [timeAxisMode, setTimeAxisMode] = useState<TimeAxisMode>('unified');
+  const [webGlFallbackUsed, setWebGlFallbackUsed] = useState(false);
+  const overlays20261229 = useMemo(() => getHydratedWaveOverlays20261229(), []);
   const [activeLayers, setActiveLayers] = useState<Set<MapLayerId>>(() => new Set(MAP_LAYER_IDS));
   const [epistemicFilter, setEpistemicFilter] = useState<EpistemicStatus | 'all'>('all');
   const [requiresOwnerOnly, setRequiresOwnerOnly] = useState(false);
@@ -219,6 +251,7 @@ export function KinyuHojinMapApp() {
 
   const jumpToRegion = useCallback((key: keyof typeof REGION_CAMERAS) => {
     setCamera(REGION_CAMERAS[key]);
+    setGlobeCamera(GLOBE_REGION_CAMERAS[key]);
     if (key === 'mir') {
       const mir = dataset.points.find((p) => p.id === 'payrail:mir');
       if (mir) {
@@ -295,11 +328,16 @@ export function KinyuHojinMapApp() {
         if (h.subjectId === `country:${pt.countryIso3}`) add(h);
         if (pt.layer === 'mic-exchanges' && h.id.startsWith('t2-w3:exchange-') && lowerName.includes(h.subjectId.split('-')[0]!.toLowerCase())) add(h);
       }
-    } else {
+    } else if (selected.kind === 'arc') {
       const arc = selected.item;
       for (const h of all) {
         if (h.subjectId === arc.chainId || h.subjectId === 'multihop-corridors') add(h);
         if (arc.epistemicStatus === 'sanctioned-blocked' && (h.subjectId === 'scheme:mir' || h.subjectId === 'mir')) add(h);
+      }
+    } else if (selected.kind === 'overlay') {
+      for (const h of all) {
+        if (selected.item.kind === 'hojin' && (h.subjectId === 'listed-nonprofits' || h.subjectId === 'mic-exchanges')) add(h);
+        if (selected.item.kind === 'shijo-venue' && h.subjectId === 'mic-exchanges') add(h);
       }
     }
     for (const h of all) {
@@ -407,7 +445,7 @@ export function KinyuHojinMapApp() {
       <header className="kh-masthead">
         <div className="kh-masthead-inner">
           <a className="kh-brand" href="/">Yataverse</a>
-          <span className="kh-crumb">/ontology/kinyu-hojin-map · codex:AWAI-4715</span>
+          <span className="kh-crumb">/ontology/kinyu-hojin-map · codex:AWAI-5212</span>
           <nav className="kh-nav" aria-label="Yataverse navigation">
             <a href="/">Home</a>
             <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
@@ -437,15 +475,17 @@ export function KinyuHojinMapApp() {
           <div>
             <div className="kh-title-row">
               <div>
-                <p className="kh-kicker">AWAI-4715 · Sumi &amp; Washi Cartographic Monograph · Self-Hosted Yataverse /ipfs/ (AWAI-3464 Natural Earth 50m CC0)</p>
+                <p className="kh-kicker">AWAI-5212 · Sumi &amp; Washi Cartographic Monograph · 3D _GlobeView Default · Self-Hosted Yataverse /ipfs/ (Natural Earth 50m CC0)</p>
                 <h1 className="kh-h1">金融・法人・決済 世界オントロジー地図</h1>
-                <p className="kh-subtitle">Global Financial, Corporate, Exchange Audit, Payment Rails (120 orgs) &amp; 4–5 Hop Corridor Atlas · Foundry Map / Vertex / Object View</p>
+                <p className="kh-subtitle">Global Financial, Corporate (Wave 4), Market (Shijo Wave 2), Payment Rails (120 orgs) &amp; Multi-Hop Atlas · 3D Globe / 2D Map / Vertex / Object View</p>
               </div>
               <div className="kh-prov-strip">
+                <span className="kh-tag kh-tag-ok">defaultProjection=globe-3d</span>
                 <span className="kh-tag kh-tag-ok">externalMapApiUsed=false</span>
-                <span className="kh-tag kh-tag-ok">Track 1+2 {dataset.trackOverlays.awai4714 === 'merged' && dataset.trackOverlays.awai4716 === 'merged' ? 'merged' : 'partial'}</span>
-                {dataset.provenance.track2Wave3 ? (
-                  <span className="kh-tag kh-tag-ok">GeoNames {(dataset.provenance.track2Wave3.geonamesWave3FullMatchRate * 100).toFixed(2)}%</span>
+                <span className="kh-tag kh-tag-ok">commercialOkOnly=true</span>
+                <span className="kh-tag kh-tag-ok">Wave 4 + Shijo W2 merged</span>
+                {dataset.provenance.hojinWave4 ? (
+                  <span className="kh-tag kh-tag-ok">GeoNames {(dataset.provenance.hojinWave4.geonamesFullMatchRate * 100).toFixed(2)}% ({fmtNum(dataset.provenance.hojinWave4.geonamesSampleSize)})</span>
                 ) : null}
                 <span className="kh-tag kh-tag-ok">b2BackedOnly=true</span>
                 <span className="kh-tag">r2Used=false</span>
@@ -458,23 +498,46 @@ export function KinyuHojinMapApp() {
 
             <div className="kh-kpi-grid" aria-label="Coverage metrics">
               <div className="kh-kpi">
-                <span className="kh-kpi-label">Wave13ga / GeoNames</span>
-                <strong className="kh-kpi-val">{fmtPct(dataset.provenance.wave13gaMeasuredRatio)}</strong>
+                <span className="kh-kpi-label">Hojin Wave 4 Overlay</span>
+                <strong className="kh-kpi-val">
+                  {dataset.provenance.hojinWave4 ? `${fmtNum(dataset.provenance.hojinWave4.totalPoints)} pts / ${dataset.provenance.hojinWave4.arcsCount} arcs` : fmtPct(dataset.provenance.wave13gaMeasuredRatio)}
+                </strong>
                 <span className="kh-kpi-sub">
-                  {dataset.provenance.track2Wave3
-                    ? `GeoNames ${(dataset.provenance.track2Wave3.geonamesWave2FullMatchRate * 100).toFixed(2)}%→${(dataset.provenance.track2Wave3.geonamesWave3FullMatchRate * 100).toFixed(2)}%`
+                  {dataset.provenance.hojinWave4
+                    ? `FIRDS ${fmtNum(dataset.provenance.hojinWave4.esmaFirdsPacked)} · CRA ${fmtNum(dataset.provenance.hojinWave4.craCollected)}/${fmtNum(dataset.provenance.hojinWave4.craDenominator)} · ACNC ${fmtNum(dataset.provenance.hojinWave4.acncCollected)} · MultiHop ${fmtNum(dataset.provenance.hojinWave4.multiHopNodesPacked)}/${fmtNum(dataset.provenance.hojinWave4.multiHopEdgesPacked)}`
                     : `${fmtNum(dataset.provenance.wave13gaMeasuredCollected)} / ${fmtNum(dataset.provenance.wave13gaMeasuredOfficial)} rows`}
                 </span>
               </div>
               <div className="kh-kpi">
-                <span className="kh-kpi-label">Plotted / Hydrated Total</span>
+                <span className="kh-kpi-label">Shijo Wave 2 Overlay</span>
+                <strong className="kh-kpi-val" data-testid="kh-kpi-shijo">
+                  {dataset.provenance.shijoWave2 ? `${dataset.provenance.shijoWave2.venuesCount}v / ${dataset.provenance.shijoWave2.countriesMapped}c / ${dataset.provenance.shijoWave2.arcsCount}a` : '—'}
+                </strong>
+                <span className="kh-kpi-sub">
+                  {dataset.provenance.shijoWave2
+                    ? `WSS ${fmtNum(dataset.provenance.shijoWave2.wssTicksTotal)} ticks / ${fmtNum(dataset.provenance.shijoWave2.wssValidIntervals)} valid-int · Graph ${fmtNum(dataset.provenance.shijoWave2.marketGraphNodes)}/${fmtNum(dataset.provenance.shijoWave2.marketGraphEdges)}`
+                    : 'Market Graph & WSS pending'}
+                </span>
+              </div>
+              <div className="kh-kpi">
+                <span className="kh-kpi-label">Core Kinyu-Kessai Layer</span>
                 <strong className="kh-kpi-val" data-testid="kh-kpi-mapped">
                   {filtered.deltas.pointsShown} / {dataset.kpis.mappedPointsTotal}
                 </strong>
                 <span className="kh-kpi-sub">
-                  {dataset.provenance.track1Wave2 && dataset.provenance.track2Wave3
-                    ? `T1: ${dataset.provenance.track1Wave2.countriesMapped}c · ${dataset.provenance.track1Wave2.centralBanksMapped}CB · ${fmtNum(dataset.provenance.track1Wave2.venuesMapped)} MIC | T2: ${fmtNum(dataset.provenance.track2Wave3.totalPointsMapped)} (${fmtNum(dataset.provenance.track2Wave3.issuersTotal)}i/${dataset.provenance.track2Wave3.nonprofitsTotal}np/${dataset.provenance.track2Wave3.exchangesTotal}ex)`
+                  {dataset.provenance.track1Wave2
+                    ? `${dataset.provenance.track1Wave2.countriesMapped}/${dataset.provenance.track1Wave2.countriesTotal}c · ${dataset.provenance.track1Wave2.centralBanksMapped}/${dataset.provenance.track1Wave2.centralBanksTotal}CB · ${fmtNum(dataset.provenance.track1Wave2.venuesMapped)} MIC`
                     : 'city & country-centroid coords (0 fabricated)'}
+                </span>
+              </div>
+              <div className="kh-kpi">
+                <span className="kh-kpi-label">Payment Rails</span>
+                <strong className="kh-kpi-val">{dataset.kpis.paymentRailsCount} orgs</strong>
+                <span className="kh-kpi-sub">
+                  {dataset.provenance.track1Wave2
+                    ? `${dataset.provenance.track1Wave2.paymentOrgsObservedPrimary} obs · ${dataset.provenance.track1Wave2.paymentOrgsHypothesis} hyp · ${dataset.provenance.track1Wave2.paymentOrgsUnverified} unv · `
+                    : `${dataset.kpis.paymentRailsUnverifiedCount} unverified · `}
+                  <span style={{ color: 'var(--kh-shu)', fontWeight: 700 }}>{dataset.kpis.paymentRailsSanctionedCount} Mir blocked</span>
                 </span>
               </div>
               <button
@@ -489,30 +552,58 @@ export function KinyuHojinMapApp() {
                   {fmtNum(dataset.kpis.unmappedEntityCountSum)} entities pending geocode/gate →
                 </span>
               </button>
-              <div className="kh-kpi">
-                <span className="kh-kpi-label">Payment Rails</span>
-                <strong className="kh-kpi-val">{dataset.kpis.paymentRailsCount} orgs</strong>
-                <span className="kh-kpi-sub">
-                  {dataset.provenance.track1Wave2
-                    ? `${dataset.provenance.track1Wave2.paymentOrgsObservedPrimary} obs · ${dataset.provenance.track1Wave2.paymentOrgsHypothesis} hyp · ${dataset.provenance.track1Wave2.paymentOrgsUnverified} unv · `
-                    : `${dataset.kpis.paymentRailsUnverifiedCount} unverified · `}
-                  <span style={{ color: 'var(--kh-shu)', fontWeight: 700 }}>{dataset.kpis.paymentRailsSanctionedCount} Mir blocked</span>
-                </span>
+            </div>
+
+            <div className="kh-lod-time-bar" aria-label="Scale-gated LOD and unified time axis">
+              <div className="kh-lod-group">
+                <span className="kh-control-label">Scale LOD</span>
+                <span className="kh-tag kh-tag-ok" data-testid="kh-lod-active">L0 Earth Surface (Active)</span>
+                <span className="kh-tag">L1–L4 Deferred · 0 celestial compute</span>
+                <a className="kh-lod-link" href="/ontology/map?scale=earth-moon">Open L1–L4 →</a>
               </div>
-              <div className="kh-kpi">
-                <span className="kh-kpi-label">Multi-hop Corridors</span>
-                <strong className="kh-kpi-val">
-                  {filtered.deltas.arcsShown} / {dataset.kpis.arcsTotal}
-                </strong>
-                <span className="kh-kpi-sub">
-                  {dataset.kpis.arcsResolved} resolved · {dataset.kpis.arcsBlocked} sanctioned-blocked
-                </span>
-              </div>
+              {dataset.provenance.shijoWave2 ? (
+                <div className="kh-time-group" data-testid="kh-time-axis-bar">
+                  <span className="kh-control-label">Time Axis</span>
+                  <button type="button" className="kh-pill" aria-pressed={timeAxisMode === 'unified'} onClick={() => setTimeAxisMode('unified')}>Physical × Ledger</button>
+                  <button type="button" className="kh-pill" aria-pressed={timeAxisMode === 'physical'} onClick={() => setTimeAxisMode('physical')}>WSS Physical</button>
+                  <button type="button" className="kh-pill" aria-pressed={timeAxisMode === 'ledger'} onClick={() => setTimeAxisMode('ledger')}>Ledger</button>
+                  <code className="kh-time-readout">
+                    {timeAxisMode === 'physical'
+                      ? `${dataset.provenance.shijoWave2.timeAxis.physicalStartUtc.slice(0, 19)}Z .. ${dataset.provenance.shijoWave2.timeAxis.physicalEndUtc.slice(11, 19)}Z (CB:${dataset.provenance.shijoWave2.wssCoinbaseTicks} + KR:${dataset.provenance.shijoWave2.wssKrakenTicks})`
+                      : timeAxisMode === 'ledger'
+                        ? `observedAt=${dataset.provenance.shijoWave2.timeAxis.ledgerObservedAtUtc}`
+                        : `valid-intervals=${dataset.provenance.shijoWave2.wssValidIntervals} · ${dataset.provenance.shijoWave2.wssTicksTotal} ticks · 2026-12-29 07:20:35Z → 07:30:25Z`}
+                  </code>
+                </div>
+              ) : null}
             </div>
 
             <div className="kh-controls-panel" aria-label="Map layer and epistemic filters">
               <div className="kh-control-row">
-                <span className="kh-control-label">Layers</span>
+                <span className="kh-control-label">2026-12-29 Overlays</span>
+                <button
+                  type="button"
+                  className="kh-layer-btn"
+                  data-testid="kh-overlay-hojin-w4"
+                  aria-pressed={showHojinWave4}
+                  onClick={() => setShowHojinWave4((v) => !v)}
+                >
+                  <span className="kh-swatch" style={{ background: 'var(--kh-cobalt)' }} />
+                  <span>Hojin Wave 4</span>
+                  <span style={{ color: 'var(--kh-gutter)', fontFamily: 'var(--kh-mono)', fontSize: '0.68rem' }}>(1,568 pts · 53 arcs)</span>
+                </button>
+                <button
+                  type="button"
+                  className="kh-layer-btn"
+                  data-testid="kh-overlay-shijo-w2"
+                  aria-pressed={showShijoWave2}
+                  onClick={() => setShowShijoWave2((v) => !v)}
+                >
+                  <span className="kh-swatch kh-swatch-diamond" style={{ background: 'var(--kh-shu)' }} />
+                  <span>Shijo Wave 2</span>
+                  <span style={{ color: 'var(--kh-gutter)', fontFamily: 'var(--kh-mono)', fontSize: '0.68rem' }}>(23v · 31c · 8 arcs)</span>
+                </button>
+                <span className="kh-control-label" style={{ marginLeft: '0.5rem' }}>Core Layers</span>
                 {MAP_LAYER_META.map((layer) => {
                   const on = activeLayers.has(layer.id);
                   const count = layer.id === 'multihop-corridors'
@@ -621,11 +712,20 @@ export function KinyuHojinMapApp() {
                 <button
                   type="button"
                   className="kh-view-tab"
+                  data-testid="kh-view-globe-3d"
+                  aria-pressed={viewMode === 'globe-3d'}
+                  onClick={() => setViewMode('globe-3d')}
+                >
+                  3D Globe (Default)
+                </button>
+                <button
+                  type="button"
+                  className="kh-view-tab"
                   data-testid="kh-view-map"
                   aria-pressed={viewMode === 'map'}
                   onClick={() => setViewMode('map')}
                 >
-                  Earth Map (Default)
+                  2D Map
                 </button>
                 <button
                   type="button"
@@ -650,6 +750,52 @@ export function KinyuHojinMapApp() {
                 Self-hosted geometry: <code>/ipfs/{dataset.provenance.baseMapBlockCid.slice(0, 14)}…</code> · 0 external tile APIs
               </span>
             </div>
+
+            {viewMode === 'globe-3d' ? (
+              <div className="kh-map-plate">
+                <div className="kh-map-toolbar" aria-label="3D Globe zoom controls">
+                  <button type="button" className="kh-zoom-btn" aria-label="Zoom in globe" onClick={() => setGlobeCamera((c) => ({ ...c, zoom: Math.min(8, +(c.zoom + 0.45).toFixed(2)) }))}>+</button>
+                  <button type="button" className="kh-zoom-btn" aria-label="Zoom out globe" onClick={() => setGlobeCamera((c) => ({ ...c, zoom: Math.max(0.4, +(c.zoom - 0.45).toFixed(2)) }))}>−</button>
+                  <button type="button" className="kh-zoom-btn" onClick={() => setGlobeCamera(DEFAULT_GLOBE_CAMERA)}>Reset</button>
+                  <span style={{ fontFamily: 'var(--kh-mono)', fontSize: '0.68rem', color: 'var(--kh-muted)', minWidth: 34, textAlign: 'right' }}>
+                    z{globeCamera.zoom.toFixed(1)}
+                  </span>
+                </div>
+                {webGlFallbackUsed ? (
+                  <div className="kh-globe-warn" role="status">
+                    WebGL unavailable — switched to 2D Natural Earth SVG fallback.
+                  </div>
+                ) : null}
+                <KinyuHojinGlobe3D
+                  theme={theme}
+                  points={filtered.points}
+                  arcs={filtered.arcs}
+                  overlays={overlays20261229}
+                  showHojinWave4={showHojinWave4}
+                  showShijoWave2={showShijoWave2}
+                  selectedPointId={selected?.kind === 'point' ? selected.item.id : null}
+                  selectedArcId={selected?.kind === 'arc' ? selected.item.id : null}
+                  viewState={globeCamera}
+                  onViewStateChange={setGlobeCamera}
+                  onSelectPoint={(pt) => { setSelected({ kind: 'point', item: pt }); setInspectorTab('selected'); }}
+                  onSelectArc={(arc) => { setSelected({ kind: 'arc', item: arc }); setInspectorTab('selected'); }}
+                  onSelectOverlay={(ov) => { setSelected({ kind: 'overlay', item: ov }); setInspectorTab('selected'); }}
+                  onWebGlUnavailable={() => { setWebGlFallbackUsed(true); setViewMode('map'); }}
+                  baseMapCid={dataset.provenance.baseMapBlockCid}
+                />
+                <div className="kh-legend">
+                  <div className="kh-legend-items">
+                    <span>● Hojin W4 Issuers / Nonprofits (cobalt / teal)</span>
+                    <span>◆ Shijo W2 Venues (vermilion / ochre / teal)</span>
+                    <span>■ Central Banks (viridian)</span>
+                    <span>• Payment Rails (teal / gray unv)</span>
+                    <span style={{ color: 'var(--kh-shu)', fontWeight: 700 }}>⬣✕ Mir sanctioned-blocked</span>
+                    <span>⌒ Great-circle arcs (Hojin 53 · Shijo 8 · Corridors 33)</span>
+                  </div>
+                  <span>Drag to rotate · Wheel to zoom · deck.gl _GlobeView · commercial-OK only</span>
+                </div>
+              </div>
+            ) : null}
 
             {viewMode === 'map' ? (
             <div className="kh-map-plate">
@@ -895,14 +1041,14 @@ export function KinyuHojinMapApp() {
                         {hovered.item.layer} · {hovered.item.countryIso3} · {hovered.item.coordPrecision} · {hovered.item.epistemicStatus}
                       </code>
                     </>
-                  ) : (
+                  ) : hovered.kind === 'arc' ? (
                     <>
                       <strong>{hovered.item.label}</strong>
                       <code>
                         {hovered.item.hops} hops · {hovered.item.resolved ? 'resolved' : 'blocked'} · {hovered.item.epistemicStatus}
                       </code>
                     </>
-                  )}
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1032,12 +1178,11 @@ export function KinyuHojinMapApp() {
                           type="button"
                           className="kh-btn-sumi"
                           onClick={() => {
-                            const p = projectNaturalEarth(selected.item.lon, selected.item.lat);
-                            setCamera(clampCamera({ cx: p.x, cy: p.y, zoom: Math.max(2.4, camera.zoom) }));
-                            setViewMode('map');
+                            setGlobeCamera({ longitude: selected.item.lon, latitude: selected.item.lat, zoom: Math.max(2.6, globeCamera.zoom) });
+                            setViewMode('globe-3d');
                           }}
                         >
-                          Focus on Earth Map →
+                          Focus on 3D Globe →
                         </button>
                       </div>
                     </div>
@@ -1304,8 +1449,67 @@ export function KinyuHojinMapApp() {
                       {selected.item.nodeSequence.map((node, i) => <li key={`${node}-${i}`}>{node}</li>)}
                     </ol>
                   </div>
+                ) : selected?.kind === 'overlay' ? (
+                  <div>
+                    <div className="kh-prov-strip" style={{ marginBottom: '0.4rem' }}>
+                      <span className="kh-tag kh-tag-ok">observed</span>
+                      <span className="kh-tag">{selected.item.kind}</span>
+                      <span className="kh-tag">commercial-OK</span>
+                    </div>
+                    {selected.item.kind === 'hojin' ? (
+                      <>
+                        <h2>{selected.item.item.name}</h2>
+                        <dl className="kh-dl">
+                          <dt>pointId</dt><dd><code>{selected.item.item.pointId}</code></dd>
+                          <dt>source</dt><dd><code>{selected.item.item.source}</code></dd>
+                          <dt>entityKind</dt><dd><code>{selected.item.item.entityKind}</code></dd>
+                          <dt>country / city</dt><dd>{selected.item.item.country}{selected.item.item.city ? ` · ${selected.item.item.city}` : ''}</dd>
+                          <dt>coordinates</dt><dd><code>{selected.item.item.lat.toFixed(4)}, {selected.item.item.lon.toFixed(4)}</code></dd>
+                          <dt>license</dt><dd>{selected.item.item.license} ({selected.item.item.licenseDisposition})</dd>
+                        </dl>
+                      </>
+                    ) : selected.item.kind === 'shijo-venue' ? (
+                      <>
+                        <h2>{selected.item.item.name} ({selected.item.item.mic})</h2>
+                        <dl className="kh-dl">
+                          <dt>venueId</dt><dd><code>{selected.item.item.venueId}</code></dd>
+                          <dt>kind</dt><dd><code>{selected.item.item.kind}</code></dd>
+                          <dt>country / city</dt><dd>{selected.item.item.countryIso2} · {selected.item.item.city}</dd>
+                          <dt>entities / events</dt><dd>{fmtNum(selected.item.item.entityCount)} / {fmtNum(selected.item.item.eventCount)}</dd>
+                          <dt>coordinates</dt><dd><code>{selected.item.item.lat.toFixed(4)}, {selected.item.item.lon.toFixed(4)}</code></dd>
+                        </dl>
+                      </>
+                    ) : selected.item.kind === 'shijo-country' ? (
+                      <>
+                        <h2>{selected.item.item.name} ({selected.item.item.iso2})</h2>
+                        <dl className="kh-dl">
+                          <dt>iso3</dt><dd><code>{selected.item.item.iso3}</code></dd>
+                          <dt>issuerCount</dt><dd>{fmtNum(selected.item.item.issuerCount)}</dd>
+                          <dt>coordSource</dt><dd><code>{selected.item.item.coordSource}</code></dd>
+                        </dl>
+                      </>
+                    ) : selected.item.kind === 'hojin-arc' ? (
+                      <>
+                        <h2>{selected.item.item.fromCountry} → {selected.item.item.toCountry}</h2>
+                        <dl className="kh-dl">
+                          <dt>arcId</dt><dd><code>{selected.item.item.arcId}</code></dd>
+                          <dt>relKind</dt><dd><code>{selected.item.item.relKind}</code></dd>
+                          <dt>count</dt><dd>{fmtNum(selected.item.item.count)}</dd>
+                        </dl>
+                      </>
+                    ) : (
+                      <>
+                        <h2>{selected.item.item.fromVenue} → {selected.item.item.toVenue}</h2>
+                        <dl className="kh-dl">
+                          <dt>arcId</dt><dd><code>{selected.item.item.arcId}</code></dd>
+                          <dt>relKind</dt><dd><code>{selected.item.item.relKind}</code></dd>
+                          <dt>count</dt><dd>{fmtNum(selected.item.item.count)}</dd>
+                        </dl>
+                      </>
+                    )}
+                  </div>
                 ) : (
-                  <p className="kh-muted">Click any marker, macro bubble, or corridor arc on the map to inspect verified provenance and fields.</p>
+                  <p className="kh-muted">Click any marker, macro bubble, or corridor arc on the 3D Globe or 2D Map to inspect verified provenance and fields.</p>
                 )
               ) : null}
 
@@ -1343,13 +1547,36 @@ export function KinyuHojinMapApp() {
                     <dt>schemaVersion</dt><dd><code>{dataset.schemaVersion}</code></dd>
                     <dt>datasetSha256</dt><dd><code>{dataset.datasetSha256}</code></dd>
                     <dt>generatedAtUtc</dt><dd><code>{dataset.generatedAtUtc}</code></dd>
-                    <dt>itonami commit</dt><dd><code>{dataset.provenance.itonamiCommit}</code></dd>
-                    <dt>apex commit</dt><dd><code>{dataset.provenance.apexCommit}</code></dd>
+                    <dt>defaultProjection</dt><dd><code>{dataset.guards.defaultProjection}</code> (_GlobeView)</dd>
+                    <dt>licensePolicy</dt><dd>commercial-OK only (<code>commercialOkOnly=true</code>, <code>ncBulkExcluded=true</code>)</dd>
+                    <dt>snapshotRef</dt><dd><code>{dataset.provenance.itonamiCommit.slice(0, 12)}</code> / <code>{dataset.provenance.apexCommit.slice(0, 12)}</code></dd>
                     <dt>kinyu-kessai CID</dt><dd><code>{dataset.provenance.kinyuKessaiOntologyCid ?? '—'}</code></dd>
                     <dt>hojin-chishiki CID</dt><dd><code>{dataset.provenance.hojinChishikiOntologyCid ?? '—'}</code></dd>
                     <dt>baseMapBlockCid</dt><dd><code>{dataset.provenance.baseMapBlockCid}</code> (AWAI-3464, externalMapApiUsed=false)</dd>
                     <dt>baseMapGunzipSha</dt><dd><code>{dataset.provenance.baseMapGunzipSha256}</code></dd>
                     <dt>Natural Earth CC0</dt><dd><code>receipt:{dataset.provenance.baseMapReceiptRequestId.slice(0, 14)}…</code></dd>
+                    {dataset.provenance.hojinWave4 ? (
+                      <>
+                        <dt>Hojin Wave 4</dt>
+                        <dd>
+                          <code>merged</code> · B2 <code>{dataset.provenance.hojinWave4.b2OntologyCid.slice(0, 16)}…</code> · sha256 <code>{dataset.provenance.hojinWave4.sourceSha256.slice(0, 12)}…</code>
+                          <div className="kh-muted" style={{ fontSize: '0.7rem' }}>
+                            {fmtNum(dataset.provenance.hojinWave4.totalPoints)} pts ({fmtNum(dataset.provenance.hojinWave4.issuers)}i / {dataset.provenance.hojinWave4.nonprofits}np / {dataset.provenance.hojinWave4.exchanges}ex) · {dataset.provenance.hojinWave4.arcsCount} arcs · FIRDS {fmtNum(dataset.provenance.hojinWave4.esmaFirdsPacked)} · CRA {fmtNum(dataset.provenance.hojinWave4.craCollected)}/{fmtNum(dataset.provenance.hojinWave4.craDenominator)} · ACNC {fmtNum(dataset.provenance.hojinWave4.acncCollected)} · GeoNames {fmtNum(dataset.provenance.hojinWave4.geonamesSampleSize)} ({(dataset.provenance.hojinWave4.geonamesFullMatchRate * 100).toFixed(2)}%) · MultiHop {fmtNum(dataset.provenance.hojinWave4.multiHopNodesPacked)}/{fmtNum(dataset.provenance.hojinWave4.multiHopEdgesPacked)}
+                          </div>
+                        </dd>
+                      </>
+                    ) : null}
+                    {dataset.provenance.shijoWave2 ? (
+                      <>
+                        <dt>Shijo Wave 2</dt>
+                        <dd>
+                          <code>merged</code> · B2 <code>{dataset.provenance.shijoWave2.b2OntologyCid.slice(0, 16)}…</code> · sha256 <code>{dataset.provenance.shijoWave2.sourceSha256.slice(0, 12)}…</code>
+                          <div className="kh-muted" style={{ fontSize: '0.7rem' }}>
+                            {dataset.provenance.shijoWave2.venuesCount} venues · {dataset.provenance.shijoWave2.countriesMapped} countries ({dataset.provenance.shijoWave2.countriesUnmeasured} unmeasured: {dataset.provenance.shijoWave2.unmeasuredCountryIds.join(',')}) · {dataset.provenance.shijoWave2.arcsCount} arcs · WSS {fmtNum(dataset.provenance.shijoWave2.wssTicksTotal)} ticks / {fmtNum(dataset.provenance.shijoWave2.wssValidIntervals)} valid-intervals · Market Graph {fmtNum(dataset.provenance.shijoWave2.marketGraphNodes)}/{fmtNum(dataset.provenance.shijoWave2.marketGraphEdges)} ({dataset.provenance.shijoWave2.verifiedChains} chains)
+                          </div>
+                        </dd>
+                      </>
+                    ) : null}
                     <dt>Track 1 (AWAI-4714)</dt>
                     <dd>
                       <code>{dataset.trackOverlays.awai4714}</code>

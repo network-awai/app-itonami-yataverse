@@ -175,6 +175,88 @@ export interface Track2Wave3Provenance {
   readonly auAcncWave3StatusSummary: string;
 }
 
+export interface HojinWave4Provenance {
+  readonly pinnedCommit: string;
+  readonly sourceSha256: string;
+  readonly exportDigestSha256: string;
+  readonly b2OntologyCid: string;
+  readonly totalPoints: number;
+  readonly issuers: number;
+  readonly nonprofits: number;
+  readonly exchanges: number;
+  readonly exchangesAdmitted: number;
+  readonly exchangesRejected: number;
+  readonly arcsCount: number;
+  readonly countriesRepresented: number;
+  readonly byPrecision: {
+    readonly exact: number;
+    readonly city: number;
+    readonly countryCentroid: number;
+    readonly unmapped: number;
+  };
+  readonly esmaFirdsPacked: number;
+  readonly esmaFirdsRefDataBlocks: number;
+  readonly craCollected: number;
+  readonly craDenominator: number;
+  readonly acncCollected: number;
+  readonly acncDenominator: number;
+  readonly acncHttpStatus: number;
+  readonly geonamesSampleSize: number;
+  readonly geonamesFullMatchRate: number;
+  readonly multiHopNodesPacked: number;
+  readonly multiHopEdgesPacked: number;
+  readonly b2ShardsCount: number;
+  readonly b2TotalSqlEntitiesVerified: number;
+  readonly commercialOkOnly: true;
+  readonly licenseSummary: string;
+}
+
+export interface ShijoWave2TimeAxisMeta {
+  readonly mode: 'physical-x-ledger-valid-interval';
+  readonly physicalStartUtc: string;
+  readonly physicalEndUtc: string;
+  readonly coinbaseFirstUtc: string;
+  readonly coinbaseLastUtc: string;
+  readonly krakenFirstUtc: string;
+  readonly krakenLastUtc: string;
+  readonly ledgerObservedAtUtc: string;
+  readonly durationSec: number;
+  readonly validIntervals: number;
+  readonly totalTicks: number;
+}
+
+export interface ShijoWave2Provenance {
+  readonly pinnedCommit: string;
+  readonly sourceSha256: string;
+  readonly exportDigestSha256: string;
+  readonly b2OntologyCid: string;
+  readonly b2V1RootCid: string;
+  readonly venuesCount: number;
+  readonly countriesMapped: number;
+  readonly countriesUnmeasured: number;
+  readonly unmeasuredCountryIds: readonly string[];
+  readonly arcsCount: number;
+  readonly totalVenueEntities: number;
+  readonly wssTicksTotal: number;
+  readonly wssCoinbaseTicks: number;
+  readonly wssKrakenTicks: number;
+  readonly wssValidIntervals: number;
+  readonly marketGraphNodes: number;
+  readonly marketGraphEdges: number;
+  readonly verifiedChains: number;
+  readonly maxHopVerified: number;
+  readonly b2EntitiesPacked: number;
+  readonly b2ShardsCount: number;
+  readonly timeAxis: ShijoWave2TimeAxisMeta;
+}
+
+export interface LodScaleMeta {
+  readonly defaultScale: 'L0-earth-surface';
+  readonly activeScale: 'L0-earth-surface';
+  readonly deferredScales: readonly ['L1-earth-moon', 'L2-solar-system', 'L3-milky-way', 'L4-cosmos'];
+  readonly celestialComputeSkippedAtL0: true;
+}
+
 export interface ProvenanceSourceEntry {
   readonly id: string;
   readonly repoOrProvider: string;
@@ -188,6 +270,8 @@ export interface ProvenanceSourceEntry {
 export interface TrackOverlayStatus {
   readonly awai4714: 'merged' | 'pending-merge';
   readonly awai4716: 'merged' | 'pending-merge';
+  readonly awai4777Wave4?: 'merged' | 'pending-merge';
+  readonly awai4775ShijoWave2?: 'merged' | 'pending-merge';
 }
 
 export interface KinyuHojinMapGuards {
@@ -200,8 +284,11 @@ export interface KinyuHojinMapGuards {
   readonly grantsAuthority: false;
   readonly zeroDurableObjects: true;
   readonly externalMapApiUsed: false;
-  readonly defaultView: 'map';
-  readonly foundryCompatibleViews: readonly ['map', 'vertex', 'object-view'];
+  readonly defaultProjection: 'globe-3d';
+  readonly defaultView: 'globe-3d';
+  readonly foundryCompatibleViews: readonly ['globe-3d', 'map', 'vertex', 'object-view'];
+  readonly commercialOkOnly: true;
+  readonly ncBulkExcluded: true;
 }
 
 export interface KinyuHojinMapKpis {
@@ -237,9 +324,13 @@ export interface KinyuHojinMapProvenance {
   readonly wave13gaMeasuredOfficial: number | null;
   readonly wave13gaMeasuredAt: string | null;
   readonly murakumoReceiptPath: string;
+  readonly murakumoReceiptSha256?: string;
   readonly murakumoPromptSha256: string | null;
   readonly track1Wave2?: Track1Wave2Provenance;
   readonly track2Wave3?: Track2Wave3Provenance;
+  readonly hojinWave4?: HojinWave4Provenance;
+  readonly shijoWave2?: ShijoWave2Provenance;
+  readonly lodScale?: LodScaleMeta;
   readonly sources: readonly ProvenanceSourceEntry[];
 }
 
@@ -268,7 +359,7 @@ export interface WorldGeometry {
   readonly source: 'Yataverse /ipfs/bafkreieif7bmrdeglutkvsqaycc7cjlss2ueyx2fjd6f3srzd47el336tq (AWAI-3464 Natural Earth 50m CC0)';
 }
 
-export type FoundryViewMode = 'map' | 'vertex' | 'object-view';
+export type FoundryViewMode = 'globe-3d' | 'map' | 'vertex' | 'object-view';
 
 export function objectRidForPoint(pt: KinyuHojinMapPoint): string {
   const safeId = pt.id.replace(/[^a-zA-Z0-9._-]/g, '-');
