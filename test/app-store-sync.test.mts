@@ -292,14 +292,14 @@ test('AWAI-3758 deterministic correspondence, drift detection, in-sync, and fail
 
 test('AWAI-3758 real seeded snapshot invariants and Ontology SQL queries', async () => {
   assert.deepEqual(validateAppStoreSyncSnapshot(SEEDED_APP_STORE_SYNC_SNAPSHOT), []);
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.syncStatus, 'drift-detected');
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.cloudSitesFaceCount, 68);
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.cloudSitesUniqueRepoCount, 65);
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.syncStatus, 'in-sync');
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.cloudSitesFaceCount, 70);
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.cloudSitesUniqueRepoCount, 67);
   assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.marketplaceEntryCount, 800);
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.openBusinessBlueprintCount, 26);
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.publicBotProfileCount, 6);
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.openBusinessBlueprintCount, 28);
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.publicBotProfileCount, 12);
   assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.storeShippedAppCount, 20);
-  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.storeLiveSiteAppCount, 8);
+  assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.summary.storeLiveSiteAppCount, 20);
   assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.r2Used, false);
   assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.fullTextBytesHeld, 0);
   assert.equal(SEEDED_APP_STORE_SYNC_SNAPSHOT.piiExcluded, true);
@@ -309,18 +309,48 @@ test('AWAI-3758 real seeded snapshot invariants and Ontology SQL queries', async
 
   const driftRes = executeAppStoreSyncSql(SEEDED_APP_STORE_SYNC_SNAPSHOT, APP_STORE_SYNC_SQL_QUERIES.driftSummary);
   assert.equal(driftRes.rowCount, 1);
-  assert.equal(driftRes.rows[0].live_site_rev, 109);
-  assert.equal(driftRes.rows[0].repo_catalog_rev, 115);
-  assert.equal(driftRes.rows[0].live_site_expired, true);
+  assert.equal(driftRes.rows[0].live_site_rev, 118);
+  assert.equal(driftRes.rows[0].repo_catalog_rev, 118);
+  assert.equal(driftRes.rows[0].live_site_expired, false);
   assert.equal(driftRes.rows[0].repo_pointer_expired, false);
-  assert.equal(driftRes.rows[0].exact_match_count, 2);
+  assert.equal(driftRes.rows[0].exact_match_count, 3);
 
   const aliasRes = executeAppStoreSyncSql(SEEDED_APP_STORE_SYNC_SNAPSHOT, 'SELECT package_id FROM StoreCatalogApp WHERE is_allowlist_only = TRUE ORDER BY package_id');
   assert.ok(aliasRes.rows.some((r) => r.package_id === 'network.itonami.soudan'));
   assert.ok(aliasRes.rows.some((r) => r.package_id === 'network.itonami.bengoshi'));
 
   const joinRes = executeAppStoreSyncSql(SEEDED_APP_STORE_SYNC_SNAPSHOT, APP_STORE_SYNC_SQL_QUERIES.exactAndClassificationMatches);
-  assert.equal(joinRes.rowCount, 7);
+  assert.equal(joinRes.rowCount, 8);
+
+  const leakRe = /\b(?:AWAI|JUN|KOTOBA)-\d+\b|\b(?:gad|21mbp|7735hs)\b/i;
+  const gijirokuSiteRes = executeAppStoreSyncSql(
+    SEEDED_APP_STORE_SYNC_SNAPSHOT,
+    "SELECT site_key, org, repo, repository_url, app_url, source_face FROM CloudSiteApp WHERE site_key = 'app/gijiroku'",
+  );
+  assert.equal(gijirokuSiteRes.rowCount, 1);
+  assert.deepEqual(gijirokuSiteRes.rows[0], {
+    site_key: 'app/gijiroku',
+    org: 'app',
+    repo: 'gijiroku',
+    repository_url: 'https://itonami.cloud/app/gijiroku/',
+    app_url: 'https://itonami.cloud/sites/app/gijiroku/',
+    source_face: 'itonami.cloud/sites',
+  });
+  assert.equal(leakRe.test(JSON.stringify(gijirokuSiteRes.rows[0])), false);
+
+  const gijirokuCorrRes = executeAppStoreSyncSql(
+    SEEDED_APP_STORE_SYNC_SNAPSHOT,
+    "SELECT mapping_id, relation_type, package_id, site_key, evidence_ref FROM AppCorrespondence WHERE mapping_id = 'cloud-only:app/gijiroku'",
+  );
+  assert.equal(gijirokuCorrRes.rowCount, 1);
+  assert.deepEqual(gijirokuCorrRes.rows[0], {
+    mapping_id: 'cloud-only:app/gijiroku',
+    relation_type: 'cloud-only',
+    package_id: null,
+    site_key: 'app/gijiroku',
+    evidence_ref: 'source=itonami.cloud/sites;no-store-match',
+  });
+  assert.equal(leakRe.test(JSON.stringify(gijirokuCorrRes.rows[0])), false);
 
   for (const badSql of [
     'DROP TABLE v_app_sync_drift',
@@ -347,7 +377,7 @@ test('AWAI-3758 real seeded snapshot invariants and Ontology SQL queries', async
   );
   assert.equal(directSql.status, 200);
   const directBody = await directSql.json();
-  assert.deepEqual(directBody.result.rows, [{ live_site_rev: 109, repo_catalog_rev: 115 }]);
+  assert.deepEqual(directBody.result.rows, [{ live_site_rev: 118, repo_catalog_rev: 118 }]);
 });
 
 test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 pointer round-trip, and DesignDecision', async () => {
@@ -374,7 +404,7 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.equal(body.schema, APP_STORE_SYNC_SCHEMA);
-    assert.equal(body.syncStatus, 'drift-detected');
+    assert.equal(body.syncStatus, 'in-sync');
     assert.equal(body.snapshotSource, 'seeded-verified');
     assert.equal(body.r2Used, false);
 
@@ -401,7 +431,7 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   // Domain objects, detail, and SQL endpoints.
   const listRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/app-store-sync/objects?type=AppCorrespondence&relationType=exact-match&limit=10'), ENV, deps);
   assert.equal(listRes.status, 200);
-  assert.equal((await listRes.json()).total, 2);
+  assert.equal((await listRes.json()).total, 3);
 
   // Bare /ontology/v1/domains/app-store-sync/objects matches cloud-itonami PR #903 consumer contract.
   const bareObjectsRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/app-store-sync/objects'), ENV, deps);
@@ -411,10 +441,10 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   const bareObjects = JSON.parse(bareObjectsText);
   assert.equal(bareObjects.schema, APP_STORE_SYNC_SCHEMA);
   assert.equal(bareObjects.objectType, 'AppCorrespondence');
-  assert.equal(bareObjects.correspondences.length, 129);
-  assert.equal(bareObjects.rows.length, 129);
-  assert.equal(bareObjects.objects.length, 129);
-  assert.equal(bareObjects.total, 129);
+  assert.equal(bareObjects.correspondences.length, 142);
+  assert.equal(bareObjects.rows.length, 142);
+  assert.equal(bareObjects.objects.length, 142);
+  assert.equal(bareObjects.total, 142);
   const piiKeyRe = /email|phone|address|principal|did|wallet|token|secret|password|cookie|session/i;
   const counts: Record<string, number> = {};
   for (const row of bareObjects.correspondences) {
@@ -431,18 +461,36 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
     counts[row.matchKind] = (counts[row.matchKind] ?? 0) + 1;
   }
   assert.deepEqual(counts, {
-    'exact-match': 2,
+    'exact-match': 3,
     'classification-only': 5,
     'handover-pair': 2,
-    'store-only': 13,
-    'cloud-only': 65,
-    'allowlist-only': 42,
+    'store-only': 12,
+    'cloud-only': 66,
+    'allowlist-only': 54,
   });
   const shirohanCorr = bareObjects.correspondences.find((r: { id: string }) => r.id === 'exact:network.itonami.shirohan->app/shirohan');
   assert.ok(shirohanCorr);
   assert.equal(shirohanCorr.cloudOrg, 'app');
   assert.equal(shirohanCorr.cloudRepo, 'shirohan');
   assert.equal(shirohanCorr.classificationCode, 'ISIC-1313');
+
+  const leakRe = /\b(?:AWAI|JUN|KOTOBA)-\d+\b|\b(?:gad|21mbp|7735hs)\b/i;
+  const gijirokuCorr = bareObjects.correspondences.find((r: { id: string }) => r.id === 'cloud-only:app/gijiroku');
+  assert.ok(gijirokuCorr);
+  assert.equal(gijirokuCorr.matchKind, 'cloud-only');
+  assert.equal(gijirokuCorr.packageId, null);
+  assert.equal(gijirokuCorr.storeName, null);
+  assert.equal(gijirokuCorr.cloudOrg, 'app');
+  assert.equal(gijirokuCorr.cloudRepo, 'gijiroku');
+  assert.equal(gijirokuCorr.handoverTargetPackageId, null);
+  assert.equal(gijirokuCorr.classificationCode, null);
+  assert.equal(leakRe.test(JSON.stringify(gijirokuCorr)), false);
+
+  const gijirokuDetailRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/app-store-sync/objects/CloudSiteApp/app%2Fgijiroku'), ENV, deps);
+  assert.equal(gijirokuDetailRes.status, 200);
+  const gijirokuDetailBody = await gijirokuDetailRes.json();
+  assert.equal(gijirokuDetailBody.object.site_key, 'app/gijiroku');
+  assert.ok(gijirokuDetailBody.outboundLinks.some((l: { mapping_id: string }) => l.mapping_id === 'cloud-only:app/gijiroku'));
 
   const detailRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/app-store-sync/objects/StoreCatalogApp/network.itonami.shirohan'), ENV, deps);
   assert.equal(detailRes.status, 200);
@@ -463,7 +511,7 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   assert.equal(sqlRes.headers.get('access-control-allow-origin'), 'https://store.itonami.app');
   const sqlBody = await sqlRes.json();
   assert.equal(sqlBody.ok, true);
-  assert.ok(sqlBody.rows.some((r: { relation_type: string; mapping_count: number }) => r.relation_type === 'exact-match' && r.mapping_count === 2));
+  assert.ok(sqlBody.rows.some((r: { relation_type: string; mapping_count: number }) => r.relation_type === 'exact-match' && r.mapping_count === 3));
 
   const badSqlRes = await handle(
     new Request('https://yataverse.com/ontology/v1/domains/app-store-sync/sql', {
@@ -488,8 +536,8 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
         snapshotCid: snapCid,
         basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
         snapshotSha256: sha256Hex(JSON.stringify(SEEDED_APP_STORE_SYNC_SNAPSHOT)),
-        syncStatus: 'drift-detected',
-        publishedAt: '2026-12-24T12:15:00.000Z',
+        syncStatus: 'in-sync',
+        publishedAt: '2027-01-02T12:15:00.000Z',
         storageBackend: 'backblaze-b2',
         r2Used: false,
       }),
@@ -521,8 +569,8 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
         snapshotCid: snapCid,
         basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
         snapshotSha256: sha256Hex(JSON.stringify(SEEDED_APP_STORE_SYNC_SNAPSHOT)),
-        syncStatus: 'drift-detected',
-        publishedAt: '2026-12-24T12:15:00.000Z',
+        syncStatus: 'in-sync',
+        publishedAt: '2027-01-02T12:15:00.000Z',
         storageBackend: 'backblaze-b2',
         r2Used: false,
       }),
@@ -543,7 +591,7 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   const altEnv = { ...b2Env, WRITE_TOKEN_SHA256: sha256Hex('other-unrelated-token-1234567890'), YATAVERSE_WRITE_TOKEN: altToken };
   const altOnlyEnv = { ...b2Env, WRITE_TOKEN_SHA256: '', YATAVERSE_WRITE_TOKEN: altToken };
   const noAuthEnv = { ...b2Env, WRITE_TOKEN_SHA256: '', YATAVERSE_WRITE_TOKEN: '' };
-  const altSnapObj = { ...SEEDED_APP_STORE_SYNC_SNAPSHOT, generatedAt: '2026-12-24T12:16:00.000Z' };
+  const altSnapObj = { ...SEEDED_APP_STORE_SYNC_SNAPSHOT, generatedAt: '2027-01-02T12:16:00.000Z' };
   const altSnapBytes = new TextEncoder().encode(JSON.stringify(altSnapObj));
   const altSnapCid = rawCid(altSnapBytes);
   const latestPayload = JSON.stringify({
@@ -551,8 +599,8 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
     snapshotCid: altSnapCid,
     basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
     snapshotSha256: sha256Hex(JSON.stringify(altSnapObj)),
-    syncStatus: 'drift-detected',
-    publishedAt: '2026-12-24T12:16:00.000Z',
+    syncStatus: 'in-sync',
+    publishedAt: '2027-01-02T12:16:00.000Z',
     storageBackend: 'backblaze-b2',
     r2Used: false,
   });
