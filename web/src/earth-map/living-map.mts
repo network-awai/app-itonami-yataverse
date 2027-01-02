@@ -20,6 +20,16 @@ import {
 } from '../../../ontology/sub-earth/seamless-mobility-ontology.mts';
 import type { LoadedRealtimeTelemetry } from './realtime-telemetry-loader.mts';
 import type { DynamicSnapshotApiResponse } from './dynamic-mobility-loader.mts';
+import type {
+  ActivityLedgerEntry,
+  ActivityLedgerResponse,
+  ActivityReplayCheckpoint,
+} from '../../../ontology/realtime/activity-ledger-ontology.mts';
+import type {
+  LivingBotIngestArc,
+  LivingBotStreamHook,
+  LivingCommitLedgerEntry,
+} from './living-map-contracts.mts';
 
 export const LIVING_RIPPLE_DURATION_MS = 2800 as const;
 export const LIVING_RIPPLE_MAX_ACTIVE = 48 as const;
@@ -899,5 +909,236 @@ export function buildPointClickSqlCell(target: LivingSqlPointTarget): LivingSqlD
     tableName: 'sub_earth_objects',
     sql: `SELECT rid, domain, kotoba_type, label_ja, epistemic_status\nFROM sub_earth_objects\nWHERE rid = '${safeRid}';`,
     note: isHyp ? '仮説ノード (observedPromotionForbidden)' : '東京駅 14-band オントロジーオブジェクト',
+  };
+}
+
+// ── 5. Living Map Phase 2: Bot / Collector Activity Arcs, Replay Filter & Ledger Helpers ──
+
+export const LIVING_REPLAY_WINDOW_MS = 6 * 60 * 60 * 1000; // -6h replay window
+
+export interface BotArcPulseDot {
+  readonly id: string;
+  readonly entryId: string;
+  readonly actor: string;
+  readonly lon: number;
+  readonly lat: number;
+  readonly provenance: 'observed' | 'pinned-fallback' | 'bot-commit';
+}
+
+export interface ActivityLedgerDiffResult {
+  readonly initialLoad: boolean;
+  readonly changed: boolean;
+  readonly newEntries: readonly ActivityLedgerEntry[];
+  readonly ripples: readonly LivingRippleEvent[];
+}
+
+export function formatActivityTimeHHMM(iso: string | null | undefined): string {
+  if (!iso) return '--:--';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '--:--';
+  const d = new Date(ms);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function filterActivityEntriesForReplay(
+  entries: readonly ActivityLedgerEntry[],
+  replayEpochMs: number,
+  nowLocked: boolean,
+): readonly ActivityLedgerEntry[] {
+  if (nowLocked || !Number.isFinite(replayEpochMs)) return entries;
+  return entries.filter((e) => {
+    const ms = Date.parse(e.observedAt);
+    if (!Number.isFinite(ms)) return true;
+    // Always keep pinned-fallback baseline visible; observed/commit entries appear up to replayEpochMs.
+    return e.provenance === 'pinned-fallback' || ms <= replayEpochMs;
+  });
+}
+
+export function findNearestReplayCheckpoint(
+  checkpoints: readonly ActivityReplayCheckpoint[],
+  epochMs: number,
+): ActivityReplayCheckpoint | null {
+  if (checkpoints.length === 0 || !Number.isFinite(epochMs)) return null;
+  let best = checkpoints[0]!;
+  let bestDist = Math.abs(Date.parse(best.observedAt) - epochMs);
+  for (let i = 1; i < checkpoints.length; i += 1) {
+    const c = checkpoints[i]!;
+    const ms = Date.parse(c.observedAt);
+    if (!Number.isFinite(ms)) continue;
+    const dist = Math.abs(ms - epochMs);
+    if (dist < bestDist) {
+      best = c;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+export function buildBotArcsFromLedgerEntries(
+  entries: readonly ActivityLedgerEntry[],
+  options?: { readonly maxArcs?: number; readonly scaleFilter?: 'globe' | 'sub-earth' },
+): LivingBotIngestArc[] {
+  const maxArcs = Math.max(1, Math.min(24, options?.maxArcs ?? 12));
+  const out: LivingBotIngestArc[] = [];
+  for (const e of entries) {
+    if (out.length >= maxArcs) break;
+    if (options?.scaleFilter === 'sub-earth' && e.scale !== 'sub-earth' && e.actor !== 'yataverse-commit-dag') {
+      continue;
+    }
+    // Avoid degenerate zero-length arcs on Sub-Earth by anchoring Tokyo edge hub slightly south-west of Tokyo Station.
+    const samePoint = Math.abs(e.hubCoord.lon - e.targetCoord.lon) < 0.002 && Math.abs(e.hubCoord.lat - e.targetCoord.lat) < 0.002;
+    const fromLon = samePoint ? 139.7575 : e.hubCoord.lon;
+    const fromLat = samePoint ? 35.6752 : e.hubCoord.lat;
+    out.push({
+      id: e.entryId,
+      botId: e.actor,
+      role: e.role,
+      fromLon,
+      fromLat,
+      toLon: e.targetCoord.lon,
+      toLat: e.targetCoord.lat,
+      targetRid: e.rid,
+      commitCid: e.commitHead,
+      commitSeq: e.commitSeq,
+      emittedAt: e.observedAt,
+      durationMs: 3200,
+      provenance: e.provenance === 'bot-commit' ? 'bot-commit' : 'observed',
+    });
+  }
+  return out;
+}
+
+export function buildBotStreamHookFromLedger(
+  ledger: ActivityLedgerResponse | null,
+  options?: { readonly enabled?: boolean; readonly replayEpochMs?: number; readonly maxConcurrentArcs?: number },
+): LivingBotStreamHook {
+  const enabled = Boolean(options?.enabled && ledger);
+  const maxConcurrentArcs = options?.maxConcurrentArcs ?? 12;
+  return {
+    phase: 'phase-2-bot-dag-stream',
+    enabled,
+    maxConcurrentArcs,
+    getArcs: (ctx) => {
+      if (!enabled || !ledger) return [];
+      const scaleFilter = ctx.activeScaleBand.startsWith('L-') ? 'sub-earth' : 'globe';
+      const activeEntries = filterActivityEntriesForReplay(
+        ledger.entries,
+        options?.replayEpochMs ?? ctx.epochMs,
+        ctx.nowLocked,
+      );
+      return buildBotArcsFromLedgerEntries(activeEntries, { maxArcs: maxConcurrentArcs, scaleFilter });
+    },
+    getRecentCommits: (): readonly LivingCommitLedgerEntry[] => {
+      if (!ledger) return [];
+      return ledger.entries.map((e) => ({
+        seq: e.commitSeq,
+        cid: e.commitHead,
+        parentCid: e.parentCommitHead,
+        actorBotId: e.actor,
+        summary: e.summary,
+        domainId: e.shardId,
+        addedCount: e.delta.added,
+        updatedCount: e.delta.updated,
+        observedAt: e.observedAt,
+        epistemicStatus: e.epistemicStatus,
+      }));
+    },
+  };
+}
+
+/**
+ * Compute gentle traveling pulse positions along active bot arcs (calm, non-strobe).
+ */
+export function computeBotArcPulseDots(
+  arcs: readonly LivingBotIngestArc[],
+  entriesById: ReadonlyMap<string, ActivityLedgerEntry>,
+  phaseSec: number,
+): BotArcPulseDot[] {
+  const out: BotArcPulseDot[] = [];
+  for (let i = 0; i < arcs.length; i += 1) {
+    const a = arcs[i]!;
+    const speed = 0.22 + (i % 3) * 0.04;
+    const t = ((phaseSec * speed + i * 0.27) % 1 + 1) % 1;
+    const lon = a.fromLon + (a.toLon - a.fromLon) * t;
+    const lat = a.fromLat + (a.toLat - a.fromLat) * t;
+    const entry = entriesById.get(a.id);
+    out.push({
+      id: `bot-pulse-${a.id}`,
+      entryId: a.id,
+      actor: a.botId,
+      lon,
+      lat,
+      provenance: entry?.provenance ?? (a.provenance === 'bot-commit' ? 'bot-commit' : 'observed'),
+    });
+  }
+  return out;
+}
+
+export function diffActivityLedgerEntries(
+  prev: ActivityLedgerResponse | null,
+  next: ActivityLedgerResponse,
+  nowMs: number,
+): ActivityLedgerDiffResult {
+  if (!prev) {
+    return { initialLoad: true, changed: false, newEntries: [], ripples: [] };
+  }
+  if (prev.head.etag === next.head.etag) {
+    return { initialLoad: false, changed: false, newEntries: [], ripples: [] };
+  }
+  const prevHeads = new Set(prev.entries.map((e) => `${e.actor}:${e.commitHead}`));
+  const newEntries = next.entries.filter((e) => !prevHeads.has(`${e.actor}:${e.commitHead}`));
+  const ripples: LivingRippleEvent[] = [];
+  for (const e of newEntries) {
+    if (ripples.length >= 12) break;
+    const sourceFeed: RealtimeFeedId =
+      e.feedId === 'usgs-earthquakes'
+      || e.feedId === 'nasa-eonet'
+      || e.feedId === 'noaa-swpc'
+      || e.feedId === 'celestrak-stations'
+        ? e.feedId
+        : 'usgs-earthquakes';
+    ripples.push({
+      id: `rp-bot-${nowMs}-${e.entryId}`,
+      rid: e.rid,
+      lon: e.targetCoord.lon,
+      lat: e.targetCoord.lat,
+      kind: e.delta.added > 0 ? 'added' : 'updated',
+      sourceFeed,
+      provenance: e.provenance === 'pinned-fallback' ? 'pinned-fallback' : 'observed',
+      maxRadiusPx: 30,
+      bornAtMs: nowMs,
+    });
+  }
+  return {
+    initialLoad: false,
+    changed: newEntries.length > 0,
+    newEntries,
+    ripples,
+  };
+}
+
+export function buildActivityEntrySqlCell(entry: ActivityLedgerEntry): LivingSqlDeltaCell {
+  const shortHead = formatShortHeadChip(entry.commitHead);
+  const prov: LivingSqlProvenance =
+    entry.provenance === 'pinned-fallback'
+      ? 'pinned-fallback'
+      : 'observed';
+  const provLabel =
+    entry.provenance === 'pinned-fallback'
+      ? `pinned-fallback · ${shortHead}`
+      : entry.provenance === 'bot-commit'
+        ? `bot-commit · ${shortHead}`
+        : `observed · ${shortHead}`;
+  return {
+    targetId: entry.entryId,
+    rid: entry.rid,
+    label: `${entry.actor} · ${entry.region}`,
+    provenance: prov,
+    provenanceLabel: provLabel,
+    tableName: entry.tableName,
+    sql: entry.sqlPreview,
+    note: `commit ${shortHead} · +${entry.delta.added} / ~${entry.delta.updated} · ${entry.shardId}`,
   };
 }

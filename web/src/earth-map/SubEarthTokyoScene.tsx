@@ -82,15 +82,19 @@ import {
 import type { SubEarthVertexWhatIfResult } from './sub-earth-vertex-whatif.mts';
 import {
   TOKYO_TRAFFIC_LINK_POLYLINES,
+  computeBotArcPulseDots,
   computeJmaWindDriftVectors,
   computeTokyoHumanFlowBreathing,
   computeTokyoRidershipCorridors,
   computeTokyoRidershipFlowParticles,
   computeTokyoTrafficFlowParticles,
+  type BotArcPulseDot,
   type TokyoFlowDot,
   type TokyoHumanFlowBreathRing,
   type TokyoRidershipCorridor,
 } from './living-map.mts';
+import type { LivingBotIngestArc } from './living-map-contracts.mts';
+import type { ActivityLedgerEntry } from '../../../ontology/realtime/activity-ledger-ontology.mts';
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
 type DeckCoreMap = Record<string, unknown>;
@@ -163,6 +167,11 @@ export interface SubEarthTokyoSceneProps {
   readonly bimShowMep?: boolean;
   readonly livingMotionEnabled?: boolean;
   readonly reducedMotion?: boolean;
+  readonly showBotArcs?: boolean;
+  readonly botArcs?: readonly LivingBotIngestArc[];
+  readonly botEntriesById?: ReadonlyMap<string, ActivityLedgerEntry>;
+  readonly selectedBotEntryId?: string | null;
+  readonly onSelectBotEntry?: (entryId: string) => void;
   readonly onSelectRegion?: (regionId: GlobalRegionOrFallbackId) => void;
   readonly onSelectBimBuilding?: (id: GlobalBuildingId | null) => void;
   readonly onChangeBimStoreyFilter?: (filter: BimStoreyFilterId) => void;
@@ -542,6 +551,11 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     bimShowMep = true,
     livingMotionEnabled = true,
     reducedMotion = false,
+    showBotArcs = true,
+    botArcs = [],
+    botEntriesById,
+    selectedBotEntryId = null,
+    onSelectBotEntry,
     onSelectRegion,
     onSelectBimBuilding,
     onChangeBimStoreyFilter,
@@ -1068,6 +1082,7 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     const SolidPolygonLayer = L.SolidPolygonLayer;
     const PolygonLayer = L.PolygonLayer;
     const PathLayer = L.PathLayer;
+    const ArcLayer = L.ArcLayer;
     const ScatterplotLayer = L.ScatterplotLayer;
     const ColumnLayer = L.ColumnLayer;
     const TextLayer = L.TextLayer;
@@ -1781,6 +1796,62 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
             pickable: false,
             updateTriggers: { getPath: [flowPhaseSec] },
           }));
+        }
+      }
+
+      // AWAI-5252 Phase 2: Restrained indigo Bot / Collector arcs over Tokyo Station
+      if (showBotArcs && botArcs.length > 0 && ArcLayer) {
+        built.push(new ArcLayer({
+          id: 'sub-earth-living-bot-arcs',
+          data: botArcs,
+          greatCircle: false,
+          numSegments: 28,
+          getHeight: 0.35,
+          getSourcePosition: (a: LivingBotIngestArc) => [a.fromLon, a.fromLat, 24],
+          getTargetPosition: (a: LivingBotIngestArc) => [a.toLon, a.toLat, 24],
+          getSourceColor: (a: LivingBotIngestArc) => {
+            const entry = botEntriesById?.get(a.id);
+            const isSel = selectedBotEntryId === a.id;
+            if (entry?.provenance === 'pinned-fallback') {
+              return isNight ? [217, 160, 74, isSel ? 235 : 140] : [156, 107, 31, isSel ? 230 : 128];
+            }
+            return isNight ? [126, 192, 224, isSel ? 245 : 155] : [44, 95, 124, isSel ? 240 : 145];
+          },
+          getTargetColor: (a: LivingBotIngestArc) => {
+            const isSel = selectedBotEntryId === a.id;
+            return isNight ? [126, 192, 224, isSel ? 210 : 88] : [44, 95, 124, isSel ? 200 : 78];
+          },
+          getWidth: (a: LivingBotIngestArc) => (selectedBotEntryId === a.id ? 2.6 : 1.45),
+          widthUnits: 'pixels',
+          pickable: true,
+          onClick: (info: { object?: LivingBotIngestArc }) => {
+            if (info.object && onSelectBotEntry) onSelectBotEntry(info.object.id);
+          },
+          updateTriggers: { getSourceColor: [selectedBotEntryId, isNight], getTargetColor: [selectedBotEntryId, isNight], getWidth: [selectedBotEntryId] },
+        }));
+
+        if (ScatterplotLayer && flowActive && botEntriesById) {
+          const dots = computeBotArcPulseDots(botArcs, botEntriesById, flowPhaseSec);
+          if (dots.length > 0) {
+            built.push(new ScatterplotLayer({
+              id: 'sub-earth-living-bot-pulses',
+              data: dots,
+              getPosition: (d: BotArcPulseDot) => [d.lon, d.lat, 38],
+              radiusUnits: 'pixels',
+              getRadius: (d: BotArcPulseDot) => (selectedBotEntryId === d.entryId ? 4.4 : 3.2),
+              getFillColor: (d: BotArcPulseDot) =>
+                d.provenance === 'pinned-fallback'
+                  ? (isNight ? [217, 160, 74, 215] : [156, 107, 31, 205])
+                  : (isNight ? [126, 192, 224, 225] : [44, 95, 124, 215]),
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 0.9,
+              getLineColor: isNight ? [15, 23, 42, 200] : [250, 246, 238, 220],
+              parameters: { depthCompare: 'always', depthWriteEnabled: false },
+              pickable: false,
+              updateTriggers: { getPosition: [flowPhaseSec] },
+            }));
+          }
         }
       }
     }
@@ -2518,6 +2589,11 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     trafficLinks,
     livingMotionEnabled,
     reducedMotion,
+    showBotArcs,
+    botArcs,
+    botEntriesById,
+    selectedBotEntryId,
+    onSelectBotEntry,
     flowPhaseSec,
     urbanEvents,
     vehicles,

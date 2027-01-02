@@ -16,6 +16,7 @@ import {
   isPersistentMapBand,
   type SeamlessScaleBandId,
 } from './seamless-scale-controller.mts';
+import type { LivingHorizonSlotState } from './living-map-contracts.mts';
 
 export interface TimelineSpeedOption {
   readonly label: string;
@@ -45,6 +46,9 @@ export interface TimelineBarProps {
   readonly sliderMinMs?: number;
   readonly sliderMaxMs?: number;
   readonly nowLocked?: boolean;
+  readonly replayMode?: boolean;
+  readonly replayCommitLabel?: string | null;
+  readonly horizonSlot?: LivingHorizonSlotState | null;
   readonly livingPulseEnabled?: boolean;
   readonly reducedMotion?: boolean;
   readonly onToggleLivingPulse?: () => void;
@@ -118,26 +122,43 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
         ))}
       </select>
 
-      <input
-        type="range"
-        className="yv-tl-scrubber"
-        data-testid="timeline-scrubber"
-        aria-label="Scrub physical time"
-        min={-1000}
-        max={1000}
-        step={1}
-        value={sliderValue}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v)) {
-            if (hasExplicitBounds) {
-              props.onScrubEpochMs(minMs + ((v + 1000) / 2000) * spanMs);
-            } else {
-              props.onScrubEpochMs(props.anchorEpochMs + (v / 1000) * frame.sliderHalfSpanMs);
+      <div className={props.replayMode ? 'yv-tl-scrubber-wrap yv-tl-scrubber-wrap-replay' : 'yv-tl-scrubber-wrap'}>
+        <input
+          type="range"
+          className="yv-tl-scrubber"
+          data-testid="timeline-scrubber"
+          aria-label="Scrub physical time"
+          min={-1000}
+          max={1000}
+          step={1}
+          value={sliderValue}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v)) {
+              if (hasExplicitBounds) {
+                props.onScrubEpochMs(minMs + ((v + 1000) / 2000) * spanMs);
+              } else {
+                props.onScrubEpochMs(props.anchorEpochMs + (v / 1000) * frame.sliderHalfSpanMs);
+              }
             }
-          }
-        }}
-      />
+          }}
+        />
+        {props.replayMode ? (
+          <div className="yv-tl-replay-ticks" data-testid="timeline-replay-ticks" aria-hidden="true">
+            <span>-6h Replay</span>
+            <span>-1h</span>
+            <span className="yv-tl-tick-now">NOW</span>
+            {props.horizonSlot?.phase3Ready ? (
+              <span
+                className="yv-tl-tick-future"
+                title="Phase 3 typed horizon slot (proposalOnly, disabled until Wave 5 merge)"
+              >
+                {props.horizonSlot.supportedLabels.join(' · ') + ' (P3)'}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <button
         type="button"
@@ -146,8 +167,14 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
         aria-pressed={props.nowLocked !== undefined ? Boolean(props.nowLocked) : undefined}
         onClick={props.onResetNow}
       >
-        {props.nowLocked ? '● NOW' : 'Now'}
+        {props.nowLocked ? '● NOW ロック' : 'Now'}
       </button>
+
+      {props.replayMode && !props.nowLocked && props.replayCommitLabel ? (
+        <span className="yv-tl-replay-badge" data-testid="timeline-replay-badge">
+          {'REPLAY · ' + props.replayCommitLabel}
+        </span>
+      ) : null}
 
       {props.onToggleLivingPulse ? (
         <button
