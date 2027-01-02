@@ -70,10 +70,19 @@ async function b2Call(t: B2Target, method: string, url: string, body?: Uint8Arra
 
 async function b2GetBlock(cid: string): Promise<Uint8Array> {
   const t = b2Target(cid);
-  const headers = signV4({ method: 'GET', url: t.url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: t.keyId, secret: t.secret, region: t.region });
-  const got = await fetch(t.url, { method: 'GET', headers, signal: AbortSignal.timeout(300_000), redirect: 'manual' });
-  if (!got.ok) throw new Error(`b2-get-failed:${got.status}:${cid}`);
-  return new Uint8Array(await got.arrayBuffer());
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= 8; attempt++) {
+    try {
+      const headers = signV4({ method: 'GET', url: t.url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: t.keyId, secret: t.secret, region: t.region });
+      const got = await fetch(t.url, { method: 'GET', headers, signal: AbortSignal.timeout(300_000), redirect: 'manual' });
+      if (!got.ok) throw new Error(`b2-get-failed:${got.status}:${cid}`);
+      return new Uint8Array(await got.arrayBuffer());
+    } catch (e) {
+      lastError = e;
+      if (attempt < 8) await new Promise((r) => setTimeout(r, Math.min(30_000, 1000 * 2 ** attempt)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`b2-get-failed:${cid}`);
 }
 
 async function b2GetStreamSha256(t: B2Target): Promise<{ sha256: string; bytes: number }> {
