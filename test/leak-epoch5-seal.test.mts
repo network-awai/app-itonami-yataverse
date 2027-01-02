@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CidLink, encodeRawBlock, encodeUtf8 } from '../src/snapshot-v2/codec.mts';
 import {
   analysisToEntity,
+  countEmailIndexEntries,
   dedupeAnalyses,
   emailHitToEntity,
 } from '../scripts/leak-epoch5-seal.mts';
@@ -37,6 +38,18 @@ test('analysisToEntity keeps the epoch entity shape with txEpoch 5', () => {
   assert.equal(e.txEpoch, 5n);
   assert.equal(e.entityKey, 'combo-list');
   assert.equal(e.externalId, 'p'.repeat(64));
+});
+
+test('countEmailIndexEntries counts entries by byte scan without decoding the file', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  assert.equal(countEmailIndexEntries(enc('[]')), 0);
+  assert.equal(countEmailIndexEntries(enc('[{"emailHash16":"0123456789abcdef","domain":"example.com"}]')), 1);
+  const many = enc('[{"emailHash16":"aaaaaaaaaaaaaaaa"},{"emailHash16":"bbbbbbbbbbbbbbbb"},{"emailHash16":"cccccccccccccccc"}]');
+  assert.equal(countEmailIndexEntries(many), 3);
+  // Agrees with a real parse on well-formed input, and tolerates a Uint8Array view.
+  const view = many.subarray(5, many.length - 2);
+  assert.equal(countEmailIndexEntries(view), 2);
+  assert.equal(countEmailIndexEntries(enc('{"notAnEntry":true}')), 0);
 });
 
 test('emailHitToEntity carries hashes and locators, never raw addresses', () => {

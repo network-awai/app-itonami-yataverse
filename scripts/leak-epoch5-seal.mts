@@ -155,6 +155,26 @@ async function putPackObject(packCid: string, bytes: Uint8Array): Promise<void> 
   if (back.length !== bytes.length || sha256Hex(back) !== digestHex) throw new Error('b2-pack-readback-mismatch');
 }
 
+/**
+ * Count entries in a hash-only email-index file without decoding it as one
+ * string: the epoch5 index is ~1.8GB, and `bytes.toString('utf8')` throws
+ * RangeError (Invalid string length) long before JSON.parse could run.
+ * Each entry carries exactly one `"emailHash16"` key, so a byte scan for
+ * that needle counts entries without materializing the parsed graph.
+ */
+export function countEmailIndexEntries(bytes: Uint8Array): number {
+  const needle = Buffer.from('"emailHash16"', 'utf8');
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let count = 0;
+  let from = 0;
+  for (;;) {
+    const at = buf.indexOf(needle, from);
+    if (at < 0) return count;
+    count++;
+    from = at + needle.length;
+  }
+}
+
 /** PUT a plain JSON object to B2 with GET sha256 readback (for the hash-only email index). */
 async function putJsonObject(key: string, bytes: Uint8Array): Promise<void> {
   const opts = loadB2GatewayOpts();
@@ -165,13 +185,24 @@ async function putJsonObject(key: string, bytes: Uint8Array): Promise<void> {
   const url = `${base}/${opts.bucket ?? 'yataverse-blocks'}/${opts.prefix ?? 'ipld/'}${key}`;
   const digestHex = sha256Hex(bytes);
   const putHeaders = signV4({ method: 'PUT', url, headers: { 'content-type': 'application/json' }, payloadHash: digestHex, keyId: opts.keyId, secret: opts.secret, region });
-  const put = await fetch(url, { method: 'PUT', headers: putHeaders, body: bytes, signal: AbortSignal.timeout(120_000), redirect: 'manual' });
+  const put = await fetch(url, { method: 'PUT', headers: putHeaders, body: bytes, signal: AbortSignal.timeout(900_000), redirect: 'manual' });
   if (!put.ok) throw new Error('b2-index-put-failed:' + put.status);
   const getHeaders = signV4({ method: 'GET', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: opts.keyId, secret: opts.secret, region });
-  const got = await fetch(url, { method: 'GET', headers: getHeaders, signal: AbortSignal.timeout(120_000), redirect: 'manual' });
+  const got = await fetch(url, { method: 'GET', headers: getHeaders, signal: AbortSignal.timeout(600_000), redirect: 'manual' });
   if (!got.ok) throw new Error('b2-index-get-failed:' + got.status);
-  const back = new Uint8Array(await got.arrayBuffer());
-  if (back.length !== bytes.length || sha256Hex(back) !== digestHex) throw new Error('b2-index-readback-mismatch');
+  // Stream the readback through the hash: the index can exceed 1.8GB, and
+  // buffering a second full copy beside the PUT body risks OOM on the
+  // 4GiB seal node.
+  if (!got.body) throw new Error('b2-index-get-empty-body');
+  const hash = crypto.createHash('sha256');
+  let backBytes = 0;
+  const reader = got.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) { hash.update(value); backBytes += value.length; }
+  }
+  if (backBytes !== bytes.length || hash.digest('hex') !== digestHex) throw new Error('b2-index-readback-mismatch');
 }
 
 async function main(): Promise<void> {
@@ -229,13 +260,21 @@ async function main(): Promise<void> {
   // CID so the Mac can probe it locally with scripts/leak-email-lookup.mts.
   let emailIndexEntries: number | null = null;
   let emailIndexKey: string | null = null;
-  try {
-    const indexBytes = fs.readFileSync(process.env.EPOCH5_EMAIL_INDEX ?? path.join(OUT, 'epoch5-email-index.json'));
-    const indexJson = JSON.parse(indexBytes.toString('utf8')) as Array<Record<string, unknown>>;
-    emailIndexEntries = indexJson.length;
-    emailIndexKey = `epoch5-email-index/${packCid}.json`;
-    await putJsonObject(emailIndexKey, indexBytes);
-  } catch { console.log('epoch5-no-email-index-file'); }
+  const emailIndexPath = process.env.EPOCH5_EMAIL_INDEX ?? path.join(OUT, 'epoch5-email-index.json');
+  if (!fs.existsSync(emailIndexPath)) {
+    console.log('epoch5-no-email-index-file');
+  } else {
+    try {
+      const indexBytes = new Uint8Array(fs.readFileSync(emailIndexPath));
+      emailIndexEntries = countEmailIndexEntries(indexBytes);
+      emailIndexKey = `epoch5-email-index/${packCid}.json`;
+      await putJsonObject(emailIndexKey, indexBytes);
+    } catch (e) {
+      console.log('epoch5-email-index-publish-failed:' + (e instanceof Error ? e.message : 'unknown'));
+      emailIndexEntries = null;
+      emailIndexKey = null;
+    }
+  }
   let coverage: Epoch5Coverage | null = null;
   try {
     const progress = JSON.parse(fs.readFileSync(process.env.EPOCH5_PROGRESS ?? path.join(OUT, 'epoch5-progress.json'), 'utf8')) as {
