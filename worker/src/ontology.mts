@@ -102,6 +102,11 @@ import {
   isRealtimeTelemetryRoute,
 } from './realtime-telemetry.mts';
 import {
+  ACTIVITY_LEDGER_PATH,
+  handleActivityLedger,
+  isActivityLedgerRoute,
+} from './activity-ledger.mts';
+import {
   SUB_EARTH_BUILDINGS_INDEX_PATH,
   SUB_EARTH_BUILDING_BIM_PATH,
   SUB_EARTH_BUILDING_BIM_PREFIX,
@@ -1180,6 +1185,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === GEO_DOMAIN_SHARDS_MANIFEST_PATH
     || pathname === REALTIME_MANIFEST_PATH
     || pathname === REALTIME_SNAPSHOT_PATH
+    || pathname === ACTIVITY_LEDGER_PATH
     || pathname === SUB_EARTH_TILES_MANIFEST_PATH
     || pathname === SUB_EARTH_DYNAMIC_SNAPSHOT_PATH
     || pathname === SUB_EARTH_OBJECT_PATH
@@ -1276,6 +1282,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (realtimeRes) return realtimeRes;
   }
 
+  // AWAI-5252: stateless Bot / Collector Activity & Commit DAG ledger (/ontology/v1/activity/ledger).
+  if (isActivityLedgerRoute(pathname)) {
+    const activityRes = await handleActivityLedger(request, url, storeCtx);
+    if (activityRes) return activityRes;
+  }
+
   // AWAI-4800: Sub-Earth Tokyo Station / Marunouchi tiles & 7-hop graph (/ontology/v1/sub-earth/*).
   if (isSubEarthRoute(pathname)) {
     const subEarthRes = await handleSubEarth(request, url, storeCtx);
@@ -1321,6 +1333,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             geoDomainShardsManifest: '/ontology/v1/geo/domain-shards-manifest',
             realtimeManifest: '/ontology/v1/realtime/manifest',
             realtimeSnapshot: '/ontology/v1/realtime/snapshot',
+            activityLedger: ACTIVITY_LEDGER_PATH,
             subEarthTilesManifest: SUB_EARTH_TILES_MANIFEST_PATH,
             subEarthDynamicSnapshot: SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
             subEarthObject: SUB_EARTH_OBJECT_PATH,

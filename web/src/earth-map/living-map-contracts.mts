@@ -111,6 +111,30 @@ export interface LivingForecastRibbonState {
   readonly notice: string;
 }
 
+export interface LivingHorizonSlotState {
+  readonly futureEnabled: boolean;
+  readonly phase3Ready: true;
+  readonly supportedLabels: readonly string[];
+  readonly selectedLabel: string | null;
+  readonly epistemicStatus: 'hypothesis';
+  readonly proposalOnly: true;
+  readonly grantsAuthority: false;
+  readonly dataEqualsAuthority: false;
+}
+
+export function createDisabledHorizonSlotState(): LivingHorizonSlotState {
+  return Object.freeze({
+    futureEnabled: false,
+    phase3Ready: true,
+    supportedLabels: Object.freeze(['+24h', '+1y', '+10y'] as const),
+    selectedLabel: null,
+    epistemicStatus: 'hypothesis',
+    proposalOnly: true,
+    grantsAuthority: false,
+    dataEqualsAuthority: false,
+  });
+}
+
 export interface LivingLatentLayerHook {
   readonly phase: 'phase-3-latent-forecast';
   readonly enabled: boolean;

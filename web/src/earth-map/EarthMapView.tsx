@@ -234,24 +234,40 @@ import {
 import { TimelineBar } from './TimelineBar.js';
 import { evaluateVertexScenario, type VertexToggleId } from './vertex-scenario.mts';
 import {
+  createDisabledHorizonSlotState,
   createEmptyLivingMapExtensionRegistry,
+  type LivingBotIngestArc,
   type LivingMapExtensionRegistry,
 } from './living-map-contracts.mts';
 import {
+  LIVING_REPLAY_WINDOW_MS,
   LIVING_RIPPLE_DURATION_MS,
   LIVING_RIPPLE_MAX_ACTIVE,
+  buildActivityEntrySqlCell,
+  buildBotStreamHookFromLedger,
   buildDottedTrackSegments,
   buildPointClickSqlCell,
+  computeBotArcPulseDots,
+  diffActivityLedgerEntries,
   diffDynamicSnapshots,
   diffRealtimeSnapshots,
   evaluateActiveInkRipples,
   extractRealtimeFeedFreshnessRows,
+  filterActivityEntriesForReplay,
+  findNearestReplayCheckpoint,
+  formatActivityTimeHHMM,
   formatShortHeadChip,
   isFeedFallback,
   resolveFeedProvenance,
   type ActiveInkRippleFrame,
+  type BotArcPulseDot,
   type LivingRippleEvent,
 } from './living-map.mts';
+import { loadActivityLedger } from './activity-ledger-loader.mts';
+import type {
+  ActivityLedgerEntry,
+  ActivityLedgerResponse,
+} from '../../../ontology/realtime/activity-ledger-ontology.mts';
 
 type MapPresetId = 'global-aviation-anchors' | 'japan-corridors' | 'domain-anchors' | 'all-airports';
 type SpatialFilterMode = 'all' | 'viewport' | 'radius';
@@ -537,6 +553,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   );
   const [nowLocked, setNowLocked] = useState<boolean>(true);
   const [freshnessMatrixOpen, setFreshnessMatrixOpen] = useState<boolean>(true);
+  const [showBotArcs, setShowBotArcs] = useState<boolean>(true);
+  const [botLedgerOpen, setBotLedgerOpen] = useState<boolean>(true);
+  const [selectedBotEntryId, setSelectedBotEntryId] = useState<string | null>(null);
+  const [activityRefreshNonce, setActivityRefreshNonce] = useState<number>(0);
+  const [activityLedgerState, setActivityLedgerState] = useState<{
+    readonly status: 'idle' | 'loading' | 'ready' | 'error';
+    readonly data: ActivityLedgerResponse | null;
+    readonly etag: string | null;
+    readonly lastHttpStatus: 200 | 304 | null;
+    readonly error: string | null;
+  }>({ status: 'idle', data: null, etag: null, lastHttpStatus: null, error: null });
   const [livingClockMs, setLivingClockMs] = useState<number>(() => Date.now());
   const [livingDelta, setLivingDelta] = useState<{
     readonly added: number;
@@ -553,6 +580,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [dynamicRefreshNonce, setDynamicRefreshNonce] = useState<number>(0);
   const prevRealtimeRef = useRef<LoadedRealtimeTelemetry | null>(null);
   const prevDynamicRef = useRef<DynamicSnapshotApiResponse | null>(null);
+  const prevActivityRef = useRef<ActivityLedgerResponse | null>(null);
+  const activityEtagRef = useRef<string | null>(null);
+  const fetchedActivityUrlsRef = useRef<Set<string>>(new Set());
   const flashClearTimerRef = useRef<number | null>(null);
   const lastSyncedSqlTargetRef = useRef<string | null>(null);
 
@@ -1405,8 +1435,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     if (!wantsRt && !wantsTokyo) return;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (wantsRt) setRealtimeRefreshNonce((n) => n + 1);
-      else if (wantsTokyo) setDynamicRefreshNonce((n) => n + 1);
+      if (wantsRt) {
+        setRealtimeRefreshNonce((n) => n + 1);
+        setActivityRefreshNonce((n) => n + 1);
+      } else if (wantsTokyo) {
+        setDynamicRefreshNonce((n) => n + 1);
+        setActivityRefreshNonce((n) => n + 1);
+      }
     }, 60_000);
     return () => window.clearInterval(id);
   }, [livingPulseEnabled, nowLocked, reducedMotion, isEarthScale, temporalLayer, isDynamicBandActive, activeRegionId]);
@@ -1473,6 +1508,135 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       });
     return () => { cancelled = true; };
   }, [activeScale, temporalLayer, apiBaseUrl, realtimeRefreshNonce]);
+
+  // STRICTLY lazy-load Phase 2 Bot / Collector Activity & Commit DAG ledger ONLY on active L0 realtime or Sub-Earth Tokyo.
+  // L1-L4 and non-realtime L0 layers perform ZERO activity ledger fetches.
+  useEffect(() => {
+    const wantsGlobeLedger = activeScale === 'earth' && temporalLayer === 'realtime';
+    const wantsTokyoLedger = isDynamicBandActive && activeRegionId === 'jp-tokyo-marunouchi';
+    if (!wantsGlobeLedger && !wantsTokyoLedger) return;
+    let cancelled = false;
+    const scaleParam = wantsTokyoLedger ? 'tokyo' : 'L0';
+    setActivityLedgerState((prev) => ({
+      ...prev,
+      status: prev.data ? 'ready' : 'loading',
+      error: null,
+    }));
+    void loadActivityLedger({
+      scale: scaleParam,
+      windowMin: 360,
+      baseUrl: apiBaseUrl,
+      ifNoneMatch: activityRefreshNonce > 0 ? activityEtagRef.current : null,
+      previous: prevActivityRef.current,
+    })
+      .then((res) => {
+        fetchedActivityUrlsRef.current.add(res.url);
+        if (cancelled) return;
+        activityEtagRef.current = res.etag;
+        if (res.status === 'not-modified') {
+          setActivityLedgerState((prev) => ({
+            ...prev,
+            status: 'ready',
+            etag: res.etag,
+            lastHttpStatus: 304,
+            error: null,
+          }));
+          return;
+        }
+        const nowMs = Date.now();
+        const diff = diffActivityLedgerEntries(prevActivityRef.current, res.data, nowMs);
+        prevActivityRef.current = res.data;
+        if (diff.ripples.length > 0) {
+          setLivingClockMs(nowMs);
+          setLivingDelta((prev) => {
+            const activeOld = prev.ripples.filter((rp) => nowMs - rp.bornAtMs < LIVING_RIPPLE_DURATION_MS);
+            return {
+              ...prev,
+              ripples: [...activeOld, ...diff.ripples].slice(-LIVING_RIPPLE_MAX_ACTIVE),
+            };
+          });
+        }
+        setActivityLedgerState({
+          status: 'ready',
+          data: res.data,
+          etag: res.etag,
+          lastHttpStatus: 200,
+          error: null,
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setActivityLedgerState((prev) => ({
+            ...prev,
+            status: 'error',
+            error: err instanceof Error ? err.message : String(err),
+          }));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [activeScale, temporalLayer, isDynamicBandActive, activeRegionId, apiBaseUrl, activityRefreshNonce]);
+
+  const isLivingReplaySurface =
+    (isEarthScale && temporalLayer === 'realtime')
+    || (isDynamicBandActive && activeRegionId === 'jp-tokyo-marunouchi');
+
+  const horizonSlot = useMemo(() => createDisabledHorizonSlotState(), []);
+
+  const visibleBotEntries = useMemo(() => {
+    const raw = activityLedgerState.data?.entries ?? [];
+    return filterActivityEntriesForReplay(raw, epochMs, nowLocked);
+  }, [activityLedgerState.data, epochMs, nowLocked]);
+
+  const botEntriesById = useMemo(() => {
+    const m = new Map<string, ActivityLedgerEntry>();
+    for (const e of activityLedgerState.data?.entries ?? []) m.set(e.entryId, e);
+    return m;
+  }, [activityLedgerState.data]);
+
+  const selectedBotEntry = useMemo(
+    () => (selectedBotEntryId ? (botEntriesById.get(selectedBotEntryId) ?? null) : null),
+    [selectedBotEntryId, botEntriesById],
+  );
+
+  const effectiveBotStreamHook = useMemo(() => {
+    if (livingExtensions.botStream) return livingExtensions.botStream;
+    return buildBotStreamHookFromLedger(activityLedgerState.data, {
+      enabled: showBotArcs && isLivingReplaySurface,
+      replayEpochMs: epochMs,
+      maxConcurrentArcs: 12,
+    });
+  }, [livingExtensions.botStream, activityLedgerState.data, showBotArcs, isLivingReplaySurface, epochMs]);
+
+  const activeBotArcs = useMemo<readonly LivingBotIngestArc[]>(() => {
+    if (!effectiveBotStreamHook.enabled || !showBotArcs || !isLivingReplaySurface) return [];
+    return effectiveBotStreamHook.getArcs({
+      activeScaleBand,
+      projection,
+      theme,
+      epochMs,
+      nowLocked,
+      livingMotionEnabled: livingPulseEnabled,
+      reducedMotion,
+      phaseSec: livingClockMs / 1000,
+    });
+  }, [
+    effectiveBotStreamHook,
+    showBotArcs,
+    isLivingReplaySurface,
+    activeScaleBand,
+    projection,
+    theme,
+    epochMs,
+    nowLocked,
+    livingPulseEnabled,
+    reducedMotion,
+    livingClockMs,
+  ]);
+
+  const nearestReplayCheckpoint = useMemo(() => {
+    if (!isLivingReplaySurface || nowLocked) return null;
+    return findNearestReplayCheckpoint(activityLedgerState.data?.checkpoints ?? [], epochMs);
+  }, [isLivingReplaySurface, nowLocked, activityLedgerState.data, epochMs]);
 
   // STRICTLY lazy-load L0 multi-domain /ipfs shards ONLY when activeScale === 'earth' && temporalLayer === 'domains'.
   useEffect(() => {
@@ -2010,6 +2174,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }
     setSelected(null);
     setSelectedCosmic(null);
+    setSelectedBotEntryId(null);
     setFocusedSubEarthRid(rid);
     setSubEarthSelectedMeta(meta ?? null);
     void ensureTokyoSemanticGraph();
@@ -2318,6 +2483,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     livingDelta.ripples,
     livingPulseEnabled,
     reducedMotion,
+    showBotArcs,
+    activeBotArcs,
+    botEntriesById,
+    selectedBotEntryId,
+    selectedBotEntry,
     activeDomainShardsData,
     seismicRadiusKm,
     selected,
@@ -2423,7 +2593,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       livingPulseEnabled,
       livingReducedMotion: reducedMotion,
       livingNowLocked: nowLocked,
-      livingBotHookEnabled: Boolean(livingExtensions.botStream?.enabled),
+      livingBotHookEnabled: Boolean(effectiveBotStreamHook.enabled),
+      livingBotArcsVisible: showBotArcs && activeBotArcs.length > 0,
+      livingBotArcCount: activeBotArcs.length,
+      livingActivityFetched: fetchedActivityUrlsRef.current.size > 0,
+      livingActivityStatus: activityLedgerState.status,
+      livingActivityHttpStatus: activityLedgerState.lastHttpStatus,
+      livingActivityEtag: activityLedgerState.etag,
+      livingActivityEntryCount: activityLedgerState.data?.entries.length ?? 0,
+      livingSelectedBotEntryId: selectedBotEntryId,
       livingLatentHookEnabled: Boolean(livingExtensions.latentForecast?.enabled),
       realtimeObjectCount: activeRealtimeData?.objectCount ?? 0,
       realtimeLinkCount: activeRealtimeData?.linkCount ?? 0,
@@ -2576,6 +2754,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     livingDelta.ripples,
     livingPulseEnabled,
     reducedMotion,
+    showBotArcs,
+    activeBotArcs,
+    botEntriesById,
+    selectedBotEntryId,
+    selectedBotEntry,
     activeDomainShardsData,
     subEarthGeoState,
     subEarthGraphState,
@@ -3430,6 +3613,42 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             pickable: false,
           }));
         }
+
+        // AWAI-5252 Phase 2: Restrained indigo Bot / Collector great-circle update arcs
+        if (showBotArcs && activeBotArcs.length > 0) {
+          built.push(new ArcLayer({
+            id: 'earth-living-bot-arcs',
+            data: activeBotArcs,
+            greatCircle: true,
+            numSegments: 36,
+            getHeight: projection === 'globe' ? 0.24 : 0.30,
+            getSourcePosition: (a: LivingBotIngestArc) => [a.fromLon, a.fromLat],
+            getTargetPosition: (a: LivingBotIngestArc) => [a.toLon, a.toLat],
+            getSourceColor: (a: LivingBotIngestArc) => {
+              const entry = botEntriesById.get(a.id);
+              const isSel = selectedBotEntryId === a.id;
+              if (entry?.provenance === 'pinned-fallback') {
+                return isNight ? [217, 160, 74, isSel ? 235 : 135] : [156, 107, 31, isSel ? 230 : 122];
+              }
+              return isNight ? [126, 192, 224, isSel ? 245 : 155] : [44, 95, 124, isSel ? 240 : 148];
+            },
+            getTargetColor: (a: LivingBotIngestArc) => {
+              const isSel = selectedBotEntryId === a.id;
+              return isNight ? [126, 192, 224, isSel ? 215 : 85] : [44, 95, 124, isSel ? 205 : 74];
+            },
+            getWidth: (a: LivingBotIngestArc) => (selectedBotEntryId === a.id ? 2.6 : 1.5),
+            widthUnits: 'pixels',
+            pickable: true,
+            onClick: (info: { object?: LivingBotIngestArc }) => {
+              if (info.object) setSelectedBotEntryId(info.object.id);
+            },
+            updateTriggers: {
+              getSourceColor: [selectedBotEntryId, isNight, botEntriesById],
+              getTargetColor: [selectedBotEntryId, isNight],
+              getWidth: [selectedBotEntryId],
+            },
+          }));
+        }
       }
 
       if (PathLayer) {
@@ -3515,6 +3734,45 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           }
         }
 
+        if (showBotArcs && motionOn && activeBotArcs.length > 0) {
+          const botDots = computeBotArcPulseDots(activeBotArcs, botEntriesById, livingClockMs / 1000);
+          if (botDots.length > 0) {
+            built.push(new ScatterplotLayer({
+              id: 'earth-living-bot-pulses',
+              data: botDots,
+              getPosition: (d: BotArcPulseDot) => [d.lon, d.lat],
+              radiusUnits: 'pixels',
+              getRadius: (d: BotArcPulseDot) => (selectedBotEntryId === d.entryId ? 4.8 : 3.2),
+              getFillColor: (d: BotArcPulseDot) =>
+                d.provenance === 'pinned-fallback'
+                  ? (isNight ? [217, 160, 74, 210] : [156, 107, 31, 200])
+                  : (isNight ? [126, 192, 224, 220] : [44, 95, 124, 215]),
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 0.9,
+              getLineColor: isNight ? [11, 14, 22, 210] : [250, 246, 238, 230],
+              pickable: false,
+              updateTriggers: { getPosition: [livingClockMs], getRadius: [selectedBotEntryId] },
+            }));
+          }
+        }
+
+        if (showBotArcs && selectedBotEntry) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-living-bot-highlight-ring',
+            data: [selectedBotEntry],
+            getPosition: (e: ActivityLedgerEntry) => [e.targetCoord.lon, e.targetCoord.lat],
+            radiusUnits: 'pixels',
+            getRadius: 18,
+            filled: false,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2.0,
+            getLineColor: isNight ? [126, 192, 224, 235] : [44, 95, 124, 225],
+            pickable: false,
+          }));
+        }
+
         if (quakes.length > 0) {
           built.push(new ScatterplotLayer({
             id: 'earth-realtime-seismic-rings',
@@ -3534,7 +3792,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               : (isNight ? [249, 115, 22, 235] : [185, 56, 21, 225]),
             pickable: true,
             onClick: (info: { object?: SeismicEventObject }) => {
-              if (info.object) setSelected({ kind: 'seismic', id: info.object.id, data: info.object });
+              if (info.object) {
+                setSelectedBotEntryId(null);
+                setSelected({ kind: 'seismic', id: info.object.id, data: info.object });
+              }
             },
           }));
           built.push(new ScatterplotLayer({
@@ -3566,7 +3827,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getLineColor: isNight ? [11, 14, 22, 230] : [247, 245, 240, 240],
             pickable: true,
             onClick: (info: { object?: EarthEventObject }) => {
-              if (info.object) setSelected({ kind: 'eonet', id: info.object.id, data: info.object });
+              if (info.object) {
+                setSelectedBotEntryId(null);
+                setSelected({ kind: 'eonet', id: info.object.id, data: info.object });
+              }
             },
           }));
         }
@@ -3607,7 +3871,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getLineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
             pickable: true,
             onClick: (info: { object?: OrbitalStationObject }) => {
-              if (info.object) setSelected({ kind: 'station', id: info.object.id, data: info.object });
+              if (info.object) {
+                setSelectedBotEntryId(null);
+                setSelected({ kind: 'station', id: info.object.id, data: info.object });
+              }
             },
           }));
         }
@@ -4167,6 +4434,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     livingDelta.ripples,
     livingPulseEnabled,
     reducedMotion,
+    showBotArcs,
+    activeBotArcs,
+    botEntriesById,
+    selectedBotEntryId,
+    selectedBotEntry,
     activeDomainShardsData,
     hojinShijoOverlay,
     synthPopOverlay,
@@ -4538,6 +4810,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   ) : null;
 
   const activeLivingSqlCell = useMemo(() => {
+    if (selectedBotEntry) {
+      return buildActivityEntrySqlCell(selectedBotEntry);
+    }
     if (isEarthScale && selected) {
       const sources = activeRealtimeData?.sources ?? [];
       if (selected.kind === 'seismic') {
@@ -4580,7 +4855,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       });
     }
     return null;
-  }, [isEarthScale, selected, activeRealtimeData, isSubEarthScale, focusedSubEarthRid, activeRegionId, subEarthTraversal, subEarthSelectedMeta, dynamicSnapshot?.freshness]);
+  }, [selectedBotEntry, isEarthScale, selected, activeRealtimeData, isSubEarthScale, focusedSubEarthRid, activeRegionId, subEarthTraversal, subEarthSelectedMeta, dynamicSnapshot?.freshness]);
 
   // Keep SQL drawer text synchronized when clicking a new point (never overwrites manual edits).
   useEffect(() => {
@@ -5900,9 +6175,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           </span>
           <button
             type="button"
+            data-testid="living-toggle-bot-arcs"
+            aria-pressed={showBotArcs}
+            className={showBotArcs ? 'yv-living-arc-toggle yv-living-arc-toggle-on' : 'yv-living-arc-toggle'}
+            onClick={() => setShowBotArcs((v) => !v)}
+          >
+            <span className="yv-living-arc-swatch" aria-hidden="true" />
+            {'Bots アーク'}
+          </button>
+          <button
+            type="button"
             className="yv-temporal-epoch-chip"
             data-testid="tokyo-refresh-btn"
-            onClick={() => setDynamicRefreshNonce((n) => n + 1)}
+            onClick={() => {
+              setDynamicRefreshNonce((n) => n + 1);
+              setActivityRefreshNonce((n) => n + 1);
+            }}
           >
             {'↻'}
           </button>
@@ -6183,82 +6471,232 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           <span style={{ color: activeRealtimeData && isFeedFallback(activeRealtimeData.sources, 'celestrak-stations') ? (isNight ? '#fcd34d' : '#7a5213') : (isNight ? '#93c5fd' : '#4338ca'), fontWeight: 700 }}>
             {activeRealtimeData && isFeedFallback(activeRealtimeData.sources, 'celestrak-stations') ? '··· 補完軌道' : '● Orbital Stations'}
           </span>
+          <button
+            type="button"
+            data-testid="living-toggle-bot-arcs"
+            aria-pressed={showBotArcs}
+            className={showBotArcs ? 'yv-living-arc-toggle yv-living-arc-toggle-on' : 'yv-living-arc-toggle'}
+            onClick={() => setShowBotArcs((v) => !v)}
+          >
+            <span className="yv-living-arc-swatch" aria-hidden="true" />
+            {'Bots アーク'}
+          </button>
           <span style={{ color: 'var(--yv-muted, #57534e)' }}>same-origin · 0 external hosts</span>
+        </div>
+      ) : null}
+      {!vertexOpen && isLivingReplaySurface && !nowLocked ? (
+        <div className="yv-living-replay-ribbon" data-testid="living-replay-ribbon" role="status">
+          {nearestReplayCheckpoint
+            ? `REPLAY · ${nearestReplayCheckpoint.offsetMin}m · ${formatShortHeadChip(nearestReplayCheckpoint.commitHead)} (${nearestReplayCheckpoint.entryCount} entries)`
+            : 'REPLAY · -6h historical view'}
         </div>
       ) : null}
       {!vertexOpen && isEarthScale && temporalLayer === 'realtime' && activeRealtimeData ? (() => {
         const feedRows = extractRealtimeFeedFreshnessRows(activeRealtimeData.sources, livingClockMs);
         const pulseLive = livingPulseEnabled && !reducedMotion && activeRealtimeData.liveFeedCount > 0;
-        return (
-          <aside className="yv-living-freshness-card" data-testid="living-freshness-matrix" aria-label="Per-feed freshness matrix">
+        const botCard = (
+          <aside className="yv-living-bot-card" data-testid="living-bot-ledger" aria-label="Bot activity and commit ledger">
             <div className="yv-living-card-head">
               <span className="yv-living-head-left">
-                <span
-                  className={
-                    activeRealtimeData.liveFeedCount > 0
-                      ? (pulseLive ? 'yv-living-dot yv-living-dot-live yv-living-dot-live-pulse' : 'yv-living-dot yv-living-dot-live')
-                      : 'yv-living-dot yv-living-dot-fallback'
-                  }
-                />
-                <span>{`ソース別鮮度 (${activeRealtimeData.liveFeedCount} live / ${activeRealtimeData.fallbackFeedCount} fallback)`}</span>
+                <span className="yv-living-arc-swatch" aria-hidden="true" />
+                <span>{'[03] Bot 更新・台帳ヘッド履歴'}</span>
+              </span>
+              <span className="yv-living-bot-head-controls">
+                <span className="yv-living-bot-count" data-testid="living-bot-count">
+                  {activityLedgerState.data
+                    ? `${activityLedgerState.data.summary.activeCollectorCount} bots`
+                    : activityLedgerState.status === 'error' ? 'err' : '…'}
+                </span>
+                <button
+                  type="button"
+                  className="yv-living-card-toggle"
+                  aria-expanded={botLedgerOpen}
+                  onClick={() => setBotLedgerOpen((v) => !v)}
+                >
+                  {botLedgerOpen ? '−' : '+'}
+                </button>
+              </span>
+            </div>
+            {activityLedgerState.data ? (
+              <div className="yv-living-head-meta">
+                <span data-testid="living-bot-head-chip">{'DAG ' + formatShortHeadChip(activityLedgerState.data.head.cid)}</span>
+                <span data-testid="living-bot-http-status">
+                  {activityLedgerState.lastHttpStatus ? `HTTP ${activityLedgerState.lastHttpStatus}` : 'ready'}
+                </span>
+              </div>
+            ) : null}
+            {botLedgerOpen ? (
+              <div className="yv-living-bot-log" data-testid="living-bot-log">
+                {visibleBotEntries.length > 0 ? visibleBotEntries.map((entry) => {
+                  const isSel = selectedBotEntryId === entry.entryId;
+                  const cls =
+                    'yv-living-bot-entry'
+                    + (entry.provenance === 'pinned-fallback'
+                      ? ' yv-living-bot-entry-fallback'
+                      : entry.provenance === 'bot-commit'
+                        ? ' yv-living-bot-entry-commit'
+                        : '')
+                    + (isSel ? ' yv-living-bot-entry-selected' : '');
+                  return (
+                    <button
+                      key={entry.entryId}
+                      type="button"
+                      data-testid={'living-bot-entry-' + entry.entryId}
+                      className={cls}
+                      aria-pressed={isSel}
+                      onClick={() => setSelectedBotEntryId(isSel ? null : entry.entryId)}
+                      title={`${entry.actor} · ${entry.provenance} · ${entry.commitHead}`}
+                    >
+                      <span className="yv-living-bot-t">{formatActivityTimeHHMM(entry.observedAt)}</span>
+                      <span className="yv-living-bot-msg">
+                        {`${entry.actor}: +${entry.delta.added} / ~${entry.delta.updated}`}
+                      </span>
+                      <span className="yv-living-bot-cid">{formatShortHeadChip(entry.commitHead)}</span>
+                    </button>
+                  );
+                }) : (
+                  <p className="yv-living-note">
+                    {activityLedgerState.status === 'loading'
+                      ? '台帳ヘッドを取得中…'
+                      : activityLedgerState.status === 'error'
+                        ? '台帳の読み込みに失敗しました。'
+                        : '選択時刻の履歴エントリはありません。'}
+                  </p>
+                )}
+              </div>
+            ) : null}
+            {selectedBotEntry && !selected ? livingSqlCellView : null}
+          </aside>
+        );
+        return (
+          <div className="yv-living-notebook-stack" data-testid="living-notebook-stack">
+            <aside className="yv-living-freshness-card" data-testid="living-freshness-matrix" aria-label="Per-feed freshness matrix">
+              <div className="yv-living-card-head">
+                <span className="yv-living-head-left">
+                  <span
+                    className={
+                      activeRealtimeData.liveFeedCount > 0
+                        ? (pulseLive ? 'yv-living-dot yv-living-dot-live yv-living-dot-live-pulse' : 'yv-living-dot yv-living-dot-live')
+                        : 'yv-living-dot yv-living-dot-fallback'
+                    }
+                  />
+                  <span>{`[01] ソース別鮮度 (${activeRealtimeData.liveFeedCount} live / ${activeRealtimeData.fallbackFeedCount} fallback)`}</span>
+                </span>
+                <button
+                  type="button"
+                  className="yv-living-card-toggle"
+                  aria-expanded={freshnessMatrixOpen}
+                  onClick={() => setFreshnessMatrixOpen((v) => !v)}
+                >
+                  {freshnessMatrixOpen ? '−' : '+'}
+                </button>
+              </div>
+              <div className="yv-living-head-meta">
+                <span data-testid="living-head-chip">{'HEAD ' + formatShortHeadChip(livingDelta.head)}</span>
+                <span className="yv-living-delta-chip" data-testid="living-delta-counter">
+                  {'+' + livingDelta.added + ' / ~' + livingDelta.updated}
+                </span>
+              </div>
+              {freshnessMatrixOpen ? (
+                <>
+                  <ul className="yv-living-feed-list">
+                    {feedRows.map((row) => {
+                      const isFb = row.status === 'pinned-fallback';
+                      const isUnavail = row.status === 'unavailable';
+                      const flash = livingDelta.lastChangedFeeds.includes(row.feedId);
+                      return (
+                        <li
+                          key={row.feedId}
+                          data-testid={'living-feed-row-' + row.feedId}
+                          className={flash ? 'yv-living-feed-row yv-living-feed-row-flash' : 'yv-living-feed-row'}
+                          title={row.note ?? (isFb ? 'pinned-fallback' : 'observed')}
+                        >
+                          <span
+                            className={
+                              isUnavail
+                                ? 'yv-living-dot yv-living-dot-unavailable'
+                                : isFb
+                                  ? 'yv-living-dot yv-living-dot-fallback'
+                                  : 'yv-living-dot yv-living-dot-live'
+                            }
+                          />
+                          <span className="yv-living-feed-name">{row.shortLabel}</span>
+                          <span className="yv-living-feed-count">{row.objectCount}</span>
+                          <span className={isFb ? 'yv-living-age yv-living-age-fallback' : 'yv-living-age'}>
+                            {row.ageLabel}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {activeRealtimeData.fallbackFeedCount > 0 && activeRealtimeData.liveFeedCount > 0 ? (
+                    <p className="yv-living-note">
+                      {'補完中ソースは破点・黄土色で分離表示し、稼働中の live ソース鮮度は独立評価しています。'}
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </aside>
+            {botCard}
+          </div>
+        );
+      })() : null}
+      {!vertexOpen && isDynamicBandActive && activeRegionId === 'jp-tokyo-marunouchi' && activityLedgerState.data ? (
+        <aside className="yv-living-bot-card yv-living-bot-card-subearth" data-testid="living-bot-ledger" aria-label="Bot activity and commit ledger">
+          <div className="yv-living-card-head">
+            <span className="yv-living-head-left">
+              <span className="yv-living-arc-swatch" aria-hidden="true" />
+              <span>{'[03] Bot 更新・台帳ヘッド履歴'}</span>
+            </span>
+            <span className="yv-living-bot-head-controls">
+              <span className="yv-living-bot-count" data-testid="living-bot-count">
+                {`${activityLedgerState.data.summary.activeCollectorCount} bots`}
               </span>
               <button
                 type="button"
                 className="yv-living-card-toggle"
-                aria-expanded={freshnessMatrixOpen}
-                onClick={() => setFreshnessMatrixOpen((v) => !v)}
+                aria-expanded={botLedgerOpen}
+                onClick={() => setBotLedgerOpen((v) => !v)}
               >
-                {freshnessMatrixOpen ? '−' : '+'}
+                {botLedgerOpen ? '−' : '+'}
               </button>
+            </span>
+          </div>
+          {botLedgerOpen ? (
+            <div className="yv-living-bot-log" data-testid="living-bot-log">
+              {visibleBotEntries.map((entry) => {
+                const isSel = selectedBotEntryId === entry.entryId;
+                const cls =
+                  'yv-living-bot-entry'
+                  + (entry.provenance === 'pinned-fallback'
+                    ? ' yv-living-bot-entry-fallback'
+                    : entry.provenance === 'bot-commit'
+                      ? ' yv-living-bot-entry-commit'
+                      : '')
+                  + (isSel ? ' yv-living-bot-entry-selected' : '');
+                return (
+                  <button
+                    key={entry.entryId}
+                    type="button"
+                    data-testid={'living-bot-entry-' + entry.entryId}
+                    className={cls}
+                    aria-pressed={isSel}
+                    onClick={() => setSelectedBotEntryId(isSel ? null : entry.entryId)}
+                    title={`${entry.actor} · ${entry.provenance} · ${entry.commitHead}`}
+                  >
+                    <span className="yv-living-bot-t">{formatActivityTimeHHMM(entry.observedAt)}</span>
+                    <span className="yv-living-bot-msg">
+                      {`${entry.actor}: +${entry.delta.added} / ~${entry.delta.updated}`}
+                    </span>
+                    <span className="yv-living-bot-cid">{formatShortHeadChip(entry.commitHead)}</span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="yv-living-head-meta">
-              <span data-testid="living-head-chip">{'HEAD ' + formatShortHeadChip(livingDelta.head)}</span>
-              <span className="yv-living-delta-chip" data-testid="living-delta-counter">
-                {'+' + livingDelta.added + ' / ~' + livingDelta.updated}
-              </span>
-            </div>
-            {freshnessMatrixOpen ? (
-              <>
-                <ul className="yv-living-feed-list">
-                  {feedRows.map((row) => {
-                    const isFb = row.status === 'pinned-fallback';
-                    const isUnavail = row.status === 'unavailable';
-                    const flash = livingDelta.lastChangedFeeds.includes(row.feedId);
-                    return (
-                      <li
-                        key={row.feedId}
-                        data-testid={'living-feed-row-' + row.feedId}
-                        className={flash ? 'yv-living-feed-row yv-living-feed-row-flash' : 'yv-living-feed-row'}
-                        title={row.note ?? (isFb ? 'pinned-fallback' : 'observed')}
-                      >
-                        <span
-                          className={
-                            isUnavail
-                              ? 'yv-living-dot yv-living-dot-unavailable'
-                              : isFb
-                                ? 'yv-living-dot yv-living-dot-fallback'
-                                : 'yv-living-dot yv-living-dot-live'
-                          }
-                        />
-                        <span className="yv-living-feed-name">{row.shortLabel}</span>
-                        <span className="yv-living-feed-count">{row.objectCount}</span>
-                        <span className={isFb ? 'yv-living-age yv-living-age-fallback' : 'yv-living-age'}>
-                          {row.ageLabel}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {activeRealtimeData.fallbackFeedCount > 0 && activeRealtimeData.liveFeedCount > 0 ? (
-                  <p className="yv-living-note">
-                    {'補完中ソースは破点・黄土色で分離表示し、稼働中の live ソース鮮度は独立評価しています。'}
-                  </p>
-                ) : null}
-              </>
-            ) : null}
-          </aside>
-        );
-      })() : null}
+          ) : null}
+          {selectedBotEntry && !focusedSubEarthRid ? livingSqlCellView : null}
+        </aside>
+      ) : null}
       {!vertexOpen && isEarthScale && temporalLayer === 'domains' ? (
         <div className="yv-temporal-legend-pill" data-testid="domains-legend-pill">
           <span style={{ color: isNight ? '#cbd5e1' : '#334155', fontWeight: 700 }}>● Chikyu-Kukan</span>
@@ -6479,6 +6917,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             bimShowMep={bimShowMep}
             livingMotionEnabled={livingPulseEnabled}
             reducedMotion={reducedMotion}
+            showBotArcs={showBotArcs}
+            botArcs={activeBotArcs}
+            botEntriesById={botEntriesById}
+            selectedBotEntryId={selectedBotEntryId}
+            onSelectBotEntry={(id) => setSelectedBotEntryId((prev) => (prev === id ? null : id))}
             onSelectRegion={(rId) => switchGlobalRegion(rId, { band: 'L-2' })}
             onSelectBimBuilding={handleSelectBimBuilding}
             onChangeBimStoreyFilter={setBimStoreyFilter}
@@ -6568,18 +7011,25 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             ? LINEAGE_SPAN_MIN_MS
             : isEarthScale && temporalLayer === 'forecast'
               ? FORECAST_SPAN_MIN_MS
-              : undefined
+              : isLivingReplaySurface
+                ? anchorEpochMs - LIVING_REPLAY_WINDOW_MS
+                : undefined
         }
         sliderMaxMs={
           isEarthScale && temporalLayer === 'lineage'
             ? LINEAGE_SPAN_MAX_MS
             : isEarthScale && temporalLayer === 'forecast'
               ? FORECAST_SPAN_MAX_MS
-              : undefined
+              : isLivingReplaySurface
+                ? anchorEpochMs
+                : undefined
         }
         onTogglePlay={() => setPlaying((p) => !p)}
         onChangeRate={(rate) => setPlaybackRateSecPerSec(rate)}
         nowLocked={nowLocked}
+        replayMode={isLivingReplaySurface}
+        replayCommitLabel={nearestReplayCheckpoint ? formatShortHeadChip(nearestReplayCheckpoint.commitHead) : null}
+        horizonSlot={isLivingReplaySurface ? horizonSlot : null}
         livingPulseEnabled={livingPulseEnabled}
         reducedMotion={reducedMotion}
         onToggleLivingPulse={() => {
@@ -6595,6 +7045,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           setNowLocked(true);
           setAnchorEpochMs(nowMs);
           setEpochMs(nowMs);
+          setActivityRefreshNonce((n) => n + 1);
         }}
       />
 
