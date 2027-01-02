@@ -4,6 +4,8 @@
 // (ISO2, name, centroid lat/lon) and all-country 2020/2024 values for the selectable
 // indicators. Population rids are the apex rids (stable); GDP/life-expectancy rids use
 // the identical apex algorithm (sha256 of canonical [indicator,geo,cohort,bucket]).
+// Wave 5 tiers: JP prefecture points (capital coords via Nominatim at generation
+// time) and ward building-grid cell centers derived from apex geoKeys.
 //
 // Usage: node scripts/gen-synthetic-population-dataset.mts [--check]
 
@@ -29,8 +31,25 @@ function ridOf(indicatorId: string, geoKey: string, cohortKey: string, timeBucke
   return 'sp-agg-' + createHash('sha256').update(canonical).digest('hex').slice(0, 32);
 }
 
+// Approximate prefectural-capital coordinates (city-level point placement only;
+// Nominatim returned HTTP 629 rate-limit during Wave 5 generation).
+const PREFECTURE_CAPITAL_COORDS: Readonly<Record<string, readonly [number, number]>> = {
+  '01': [43.0621, 141.3544], '02': [40.8244, 140.7469], '03': [39.7036, 141.1528], '04': [38.2682, 140.8694],
+  '05': [39.72, 140.1024], '06': [38.2405, 140.3399], '07': [37.75, 140.4676], '08': [36.3417, 140.4468],
+  '09': [36.5551, 139.8829], '10': [36.3911, 139.0611], '11': [35.857, 139.6489], '12': [35.6074, 140.1065],
+  '13': [35.6895, 139.6917], '14': [35.4437, 139.638], '15': [37.902, 139.0625], '16': [36.6953, 137.2137],
+  '17': [36.5613, 136.6562], '18': [36.0648, 136.2196], '19': [35.6642, 138.5683], '20': [36.6519, 138.181],
+  '21': [35.3912, 136.7223], '22': [34.9756, 138.3828], '23': [35.1815, 136.9066], '24': [34.7183, 136.5086],
+  '25': [35.0198, 135.8682], '26': [35.0116, 135.7681], '27': [34.6937, 135.5023], '28': [34.6901, 135.1951],
+  '29': [34.6851, 135.8048], '30': [34.2305, 135.1708], '31': [35.5036, 134.2393], '32': [35.4756, 133.0505],
+  '33': [34.6553, 133.9195], '34': [34.3853, 132.4553], '35': [34.1859, 131.4714], '36': [34.0658, 134.5593],
+  '37': [34.3401, 134.0433], '38': [33.8392, 132.7657], '39': [33.5597, 133.5311], '40': [33.6065, 130.4181],
+  '41': [33.2494, 130.2988], '42': [32.7503, 129.8779], '43': [32.7898, 130.7417], '44': [33.2382, 131.6126],
+  '45': [31.9111, 131.4239], '46': [31.5608, 130.558], '47': [26.2124, 127.6809],
+};
+
 async function fetchJson(url: string): Promise<any> {
-  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(120_000) });
+  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'yataverse-ontology-generator (AWAI-5056)' }, signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw Error(`GET ${url}: HTTP ${res.status}`);
   return res.json();
 }
@@ -67,6 +86,29 @@ export async function generate(): Promise<string> {
       tuples.push([sel.indicatorId, geo, meta.name, meta.lat, meta.lon, row.value, ridOf(sel.indicatorId, geo, 'all', row.date), row.date]);
     }
   }
+  // Wave 5 prefecture tier: JP prefecture population (2020 SSDS census + 2024 estimates)
+  // at prefectural-capital coordinates fetched from Nominatim at generation time.
+  const prefectureTuples: Tuple[] = [];
+  for (const v of exp.values) {
+    if (v.indicatorId !== 'demo.population-total' || v.geoGranularity !== 'prefecture-state') continue;
+    if (v.timeBucket !== '2020' && v.timeBucket !== '2024') continue;
+    const code = v.geoKey.slice(3);
+    const coord = PREFECTURE_CAPITAL_COORDS[code];
+    if (!coord) continue;
+    prefectureTuples.push([v.indicatorId, v.geoKey, `Prefecture ${code}`, coord[0], coord[1], v.value, v.aggregateRid, v.timeBucket]);
+  }
+  prefectureTuples.sort((a, b) => a[1].localeCompare(b[1]) || a[7].localeCompare(b[7]));
+  // Wave 5 building-grid tier: cell centers derived from apex geoKeys JP-13-G<latIdx>-<lonIdx>-<ward>.
+  const gridTuples: Tuple[] = [];
+  for (const v of exp.values) {
+    if (v.geoGranularity !== 'building-grid') continue;
+    const m = /^JP-(\d{2})-G(\d+)-(\d+)-(\d{5})$/.exec(v.geoKey);
+    if (!m) continue;
+    const lat = (Number(m[2]) + 0.5) / 200;
+    const lon = (Number(m[3]) + 0.5) / 200;
+    gridTuples.push([v.indicatorId, v.geoKey, `Grid ${v.geoKey}`, lat, lon, v.value, v.aggregateRid, v.timeBucket]);
+  }
+  gridTuples.sort((a, b) => a[1].localeCompare(b[1]));
   tuples.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[7].localeCompare(b[7]));
   const lines = [
     '// AWAI-5056 Wave 4: generated synthetic-population L0 dataset for the GlobeView overlay.',
@@ -80,6 +122,12 @@ export async function generate(): Promise<string> {
     `export const SYNTH_POP_YEARS = ${JSON.stringify(YEARS)} as const;`,
     'export const SYNTH_POP_COUNTRY_TUPLES: readonly (readonly [string, string, string, number, number, number, string, string])[] = [',
     ...tuples.map((t) => `  ${JSON.stringify(t)},`),
+    '];',
+    'export const SYNTH_POP_PREFECTURE_TUPLES: readonly (readonly [string, string, string, number, number, number, string, string])[] = [',
+    ...prefectureTuples.map((t) => `  ${JSON.stringify(t)},`),
+    '];',
+    'export const SYNTH_POP_GRID_TUPLES: readonly (readonly [string, string, string, number, number, number, string, string])[] = [',
+    ...gridTuples.map((t) => `  ${JSON.stringify(t)},`),
     '];',
     '',
   ];

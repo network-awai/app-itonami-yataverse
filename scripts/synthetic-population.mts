@@ -87,8 +87,8 @@ function num(row: Record<string, any> | undefined, key: string): number {
   return typeof v === 'number' ? v : Number(v ?? 0);
 }
 
-async function verify(cid: string, flags: Record<string, string | boolean>) {
-  const exp = loadValuesExport();
+async function verify(cid: string, flags: Record<string, string | boolean>, expOverride?: ReturnType<typeof loadValuesExport>) {
+  const exp = expOverride ?? loadValuesExport();
   const expected = expectedReconciliation(exp);
   const sourceByBucket = new Map(
     exp.values.filter((v) => v.indicatorId === 'demo.population-total' && v.geoKey === 'JP' && v.cohortKey === 'all')
@@ -144,6 +144,52 @@ async function verify(cid: string, flags: Record<string, string | boolean>) {
   return receipt;
 }
 
+// Wave 5: the worker expansion limit (50k quads / 24MB stored+expanded) rejects the
+// single 3536-value basis (100,941 quads). Load contiguous value shards instead;
+// each shard carries all PublicIndicator facts plus its value slice.
+const SHARD_MAX_VALUES = 600;
+function shardsOf(exp: ReturnType<typeof loadValuesExport>): Array<ReturnType<typeof loadValuesExport>> {
+  const shards: Array<ReturnType<typeof loadValuesExport>> = [];
+  for (let i = 0; i < exp.values.length; i += SHARD_MAX_VALUES) {
+    shards.push({ ...exp, values: exp.values.slice(i, i + SHARD_MAX_VALUES) });
+  }
+  return shards.length > 0 ? shards : [exp];
+}
+
+async function loadShards(flags: Record<string, string | boolean>) {
+  const exp = loadValuesExport();
+  const shards = shardsOf(exp);
+  const out: Array<Record<string, unknown>> = [];
+  for (const [i, shardExp] of shards.entries()) {
+    const snap = buildSyntheticSnapshot(shardExp);
+    const entry: Record<string, unknown> = {
+      shard: i, basisCid: snap.basisCid, stats: snap.stats, blocks: snap.blockList.length,
+      expected: expectedReconciliation(shardExp),
+    };
+    if (flags.execute) {
+      const client = makeLiveClient();
+      const put = await client.putCar(snap.carBytes, {});
+      entry.putCar = { roots: put.roots, blocks: put.blocks, verified: put.verified };
+    }
+    out.push(entry);
+  }
+  console.log(JSON.stringify({ shards: out }, null, 2));
+}
+
+async function verifyShards(flags: Record<string, string | boolean>) {
+  const exp = loadValuesExport();
+  const shards = shardsOf(exp);
+  const results = [];
+  for (const [i, shardExp] of shards.entries()) {
+    const snap = buildSyntheticSnapshot(shardExp);
+    results.push(await verify(snap.basisCid, flags, shardExp));
+    void i;
+  }
+  const allOk = results.every((r) => r.decision === 'reconciled');
+  console.log(JSON.stringify({ shardDecisions: results.map((r) => r.decision), decision: allOk ? 'reconciled' : 'mismatch' }, null, 2));
+  if (!allOk) process.exitCode = 1;
+}
+
 async function main(argv: string[]) {
   const { pos, flags } = parse(argv);
   const [cmd, ...rest] = pos;
@@ -171,11 +217,13 @@ async function main(argv: string[]) {
     }
     return 0;
   }
+  if (cmd === 'load-shards') { await loadShards(flags); return process.exitCode ?? 0; }
+  if (cmd === 'verify-shards') { await verifyShards(flags); return process.exitCode ?? 0; }
   if (cmd === 'verify') {
     await verify(String(flags.cid ?? snap.basisCid), flags);
     return process.exitCode ?? 0;
   }
-  console.error('usage: synthetic-population.mts load [--execute] | sql "<SELECT>" [--cid CID] [--local] | verify [--cid CID] [--local] [--write-receipt]');
+  console.error('usage: synthetic-population.mts load [--execute] | load-shards [--execute] | sql "<SELECT>" [--cid CID] [--local] | verify [--cid CID] [--local] [--write-receipt] | verify-shards [--local]');
   return 2;
 }
 

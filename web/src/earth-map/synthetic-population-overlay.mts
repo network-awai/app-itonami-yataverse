@@ -20,9 +20,15 @@ import type { UnifiedScaleId } from './continuous-scale-zoom.mts';
 import {
   SYNTH_POP_COUNTRY_TUPLES,
   SYNTH_POP_DATASET_RETRIEVED_AT,
+  SYNTH_POP_GRID_TUPLES,
+  SYNTH_POP_PREFECTURE_TUPLES,
   SYNTH_POP_SELECTABLE_INDICATORS,
   SYNTH_POP_YEARS,
 } from '../../../ontology/geo-domains/synthetic-population-l0-dataset.generated.mts';
+
+/** AWAI-5056 Wave 5 granularity tiers selectable via ?synthpop-geo=. */
+export type SynthPopGeoTier = 'country' | 'prefecture' | 'grid';
+export const SYNTH_POP_GEO_TIERS = ['country', 'prefecture', 'grid'] as const;
 
 export const SYNTH_POP_OVERLAY_SCHEMA_VERSION = 'awai.synthetic-population.l0-globe-overlay.v1' as const;
 export const SYNTH_POP_OVERLAY_ACTIVE_SCALE = 'L0-earth-surface' as const;
@@ -100,6 +106,7 @@ export interface BuildSynthPopOverlayInput {
   readonly enabled: boolean;
   readonly indicatorId?: string;
   readonly year?: string;
+  readonly geoTier?: SynthPopGeoTier;
   readonly projectionMode?: EarthMapProjectionMode;
   readonly theme?: YataverseTheme;
 }
@@ -107,7 +114,7 @@ export interface BuildSynthPopOverlayInput {
 export function parseSyntheticPopulationOverlayParams(
   searchOrUrl = '',
   hash = '',
-): { readonly enabled: boolean; readonly indicatorId: string; readonly year: string } {
+): { readonly enabled: boolean; readonly indicatorId: string; readonly year: string; readonly geoTier: SynthPopGeoTier } {
   const read = (raw: string) => {
     const qIdx = raw.indexOf('?');
     const qs = new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : raw.startsWith('?') ? raw.slice(1) : raw);
@@ -116,7 +123,9 @@ export function parseSyntheticPopulationOverlayParams(
     const enabled = flag === '1' || overlay.split(',').map((t) => t.trim()).includes('synthpop');
     const indicatorId = qs.get('synthpop-indicator') ?? SYNTH_POP_OVERLAY_DEFAULT_INDICATOR;
     const year = qs.get('synthpop-year') ?? SYNTH_POP_OVERLAY_DEFAULT_YEAR;
-    return { enabled, indicatorId, year };
+    const geoRaw = qs.get('synthpop-geo') ?? 'country';
+    const geoTier: SynthPopGeoTier = geoRaw === 'prefecture' || geoRaw === 'grid' ? geoRaw : 'country';
+    return { enabled, indicatorId, year, geoTier };
   };
   const fromSearch = read(searchOrUrl);
   if (fromSearch.enabled || !hash) return fromSearch;
@@ -149,7 +158,9 @@ export function buildSyntheticPopulationGlobeOverlay(input: BuildSynthPopOverlay
   // Strict lazy LOD: zero dataset reads off-scale or when disabled.
   if (input.activeScale !== SYNTH_POP_OVERLAY_ACTIVE_SCALE || !input.enabled) return empty(false);
 
-  const rows = SYNTH_POP_COUNTRY_TUPLES.filter((t) => t[0] === indicatorId && t[7] === year);
+  const geoTier: SynthPopGeoTier = input.geoTier ?? 'country';
+  const tierTuples = geoTier === 'prefecture' ? SYNTH_POP_PREFECTURE_TUPLES : geoTier === 'grid' ? SYNTH_POP_GRID_TUPLES : SYNTH_POP_COUNTRY_TUPLES;
+  const rows = tierTuples.filter((t) => t[0] === indicatorId && t[7] === year);
   if (rows.length === 0) return empty(true);
   let min = Infinity, max = -Infinity;
   for (const t of rows) { if (t[5] < min) min = t[5]; if (t[5] > max) max = t[5]; }

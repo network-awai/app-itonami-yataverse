@@ -75,7 +75,7 @@ test('dataset tuples and URL param parsing', () => {
     assert.ok(/^sp-agg-/.test(t[6]));
   }
   const parsed = parseSyntheticPopulationOverlayParams('?overlay=synthpop&synthpop-indicator=econ.gdp-per-capita&synthpop-year=2020');
-  assert.deepEqual({ ...parsed }, { enabled: true, indicatorId: 'econ.gdp-per-capita', year: '2020' });
+  assert.deepEqual({ ...parsed }, { enabled: true, indicatorId: 'econ.gdp-per-capita', year: '2020', geoTier: 'country' });
   const off = parseSyntheticPopulationOverlayParams('?overlay=hojin');
   assert.equal(off.enabled, false);
 });
@@ -84,4 +84,41 @@ test('overlay module is browser-safe (no node imports)', () => {
   const src = fs.readFileSync(path.join(here, '../web/src/earth-map/synthetic-population-overlay.mts'), 'utf8');
   assert.ok(!src.includes("from 'node:"), 'overlay must not import node builtins');
   assert.ok(!src.includes('process.'), 'overlay must not touch process globals');
+});
+
+test('Wave 5 tiers: prefecture points 2024/2020 and building-grid points 2020', () => {
+  const pref2024 = buildSyntheticPopulationGlobeOverlay({
+    activeScale: SYNTH_POP_OVERLAY_ACTIVE_SCALE, enabled: true,
+    indicatorId: 'demo.population-total', year: '2024', geoTier: 'prefecture',
+  });
+  assert.equal(pref2024.computedPoints, 47);
+  const tokyo = pref2024.points.find((p) => p.iso2 === 'JP-13');
+  assert.equal(tokyo?.value, 14178000);
+  const pref2020 = buildSyntheticPopulationGlobeOverlay({
+    activeScale: SYNTH_POP_OVERLAY_ACTIVE_SCALE, enabled: true,
+    indicatorId: 'demo.population-total', year: '2020', geoTier: 'prefecture',
+  });
+  assert.equal(pref2020.computedPoints, 47);
+  assert.equal(pref2020.points.find((p) => p.iso2 === 'JP-13')?.value, 14047594);
+  const grid = buildSyntheticPopulationGlobeOverlay({
+    activeScale: SYNTH_POP_OVERLAY_ACTIVE_SCALE, enabled: true,
+    indicatorId: 'demo.population-total', year: '2020', geoTier: 'grid',
+  });
+  assert.equal(grid.computedPoints, 420);
+  for (const p of grid.points) {
+    assert.ok(/^JP-13-G\d+-\d+-\d{5}$/.test(p.iso2), p.iso2);
+    assert.ok(p.lat > 35.5 && p.lat < 35.85 && p.lon > 139.5 && p.lon < 139.9, `${p.lat},${p.lon}`);
+  }
+  const gridWrongYear = buildSyntheticPopulationGlobeOverlay({
+    activeScale: SYNTH_POP_OVERLAY_ACTIVE_SCALE, enabled: true,
+    indicatorId: 'demo.population-total', year: '2024', geoTier: 'grid',
+  });
+  assert.equal(gridWrongYear.computedPoints, 0);
+});
+
+test('Wave 5 params: synthpop-geo tier parsing with country default', () => {
+  assert.equal(parseSyntheticPopulationOverlayParams('?overlay=synthpop&synthpop-geo=prefecture').geoTier, 'prefecture');
+  assert.equal(parseSyntheticPopulationOverlayParams('?overlay=synthpop&synthpop-geo=grid').geoTier, 'grid');
+  assert.equal(parseSyntheticPopulationOverlayParams('?overlay=synthpop').geoTier, 'country');
+  assert.equal(parseSyntheticPopulationOverlayParams('?overlay=synthpop&synthpop-geo=bogus').geoTier, 'country');
 });

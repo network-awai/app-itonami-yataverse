@@ -23,7 +23,7 @@ export const CONNECTOR = 'synthetic.population';
 export const SNAPSHOT_SCHEMA = 'yataverse.synthetic-population.snapshot/v1';
 export const SNAPSHOT_ID = 'synthetic-population-awai-5056';
 export const MIN_AGGREGATE_CELL = 100;
-export const SOURCE_EPOCH_CID = 'bafyreih23xvrxpyo6gnv6bcwu4lb4fdefk35ligtxgtonqqpzxsaszrxoq';
+export const SOURCE_EPOCH_CID = 'bafyreia57kua6qrdhq226t5q4qp6wxd3kuabe4ltzt6gv2lnxypjkrzuuy';
 
 const s = 'string', d = 'double', b = 'boolean';
 

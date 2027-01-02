@@ -1,0 +1,89 @@
+{
+  "schema": "yataverse.synthetic-population.readback-wave5/v1",
+  "scope": "codex:AWAI-5056",
+  "sourceEpochCid": "bafyreia57kua6qrdhq226t5q4qp6wxd3kuabe4ltzt6gv2lnxypjkrzuuy",
+  "singleBasisAttempt": {
+    "basisCid": "bafyreih7mtchrtk6yazwgifr573qrsqqfitu2ufgaxakvyio2557rt6wlm",
+    "facts": 3636,
+    "quads": 100941,
+    "liveResult": "HTTP 422 limit-exceeded (stored and expanded bytes; worker maxQuads 50000, maxBytes 8388608)"
+  },
+  "shards": [
+    {
+      "shard": 0,
+      "basisCid": "bafyreicpjwka7vmagryb6eo5ly7ddlvtcreh3hptpwyrtdrmsu3twgni4a",
+      "values": 600,
+      "decision": "reconciled"
+    },
+    {
+      "shard": 1,
+      "basisCid": "bafyreiftrmnzaverphqedaukjqr3wxmetqfjqptjv5nngnkt7nlnlhpoqq",
+      "values": 600,
+      "decision": "reconciled"
+    },
+    {
+      "shard": 2,
+      "basisCid": "bafyreick35qmbvg7wqzk3jhjtq7mpkiieq7xaia6e6kidhofgrilvqrrla",
+      "values": 600,
+      "decision": "reconciled"
+    },
+    {
+      "shard": 3,
+      "basisCid": "bafyreibcglkeod27qaqxt6bnicudkvmmgrcfncymzpgp4tby2joo4y5c44",
+      "values": 600,
+      "decision": "reconciled"
+    },
+    {
+      "shard": 4,
+      "basisCid": "bafyreia6sio7rtk333yfmsuf3btvi4qcxytpg7s62rq7iljekgbnbk4yde",
+      "values": 600,
+      "decision": "reconciled"
+    },
+    {
+      "shard": 5,
+      "basisCid": "bafyreiaaw6doalcivtre6rydvelbtxzzdt6msq3dvc2oxrxy3sdomctpla",
+      "values": 536,
+      "decision": "reconciled"
+    }
+  ],
+  "totals": {
+    "values": 3536,
+    "distinctRids": 3536,
+    "suppressed": 67,
+    "indicators": 100
+  },
+  "perLevelLiveUnions_demoPopulationTotal": {
+    "prefecture-state": {
+      "rows": 94,
+      "sum": 249949099,
+      "note": "47x2020 census sum 126146099 (= municipality union, exact) + 47x2024 estimates sum 123803000; WB JP 2024 123975371 residual 172371; WB JP 2020 126261000 residual 114901"
+    },
+    "municipality": {
+      "rows": 1718,
+      "sum": 126146099
+    },
+    "district-town": {
+      "rows": 198,
+      "sum": 37532334
+    },
+    "building-grid": {
+      "rows": 420,
+      "sum": 1087399,
+      "note": "ward census sum 1089613 minus suppressed small-cell values 2214"
+    },
+    "region-state": {
+      "rows": 310,
+      "sum": 793545448
+    },
+    "country": {
+      "rows": 291,
+      "sum": 8800225017
+    },
+    "world": {
+      "rows": 5,
+      "sum": 39969434170
+    }
+  },
+  "recordedAt": "2027-01-02T12:01:09Z",
+  "decision": "reconciled"
+}
