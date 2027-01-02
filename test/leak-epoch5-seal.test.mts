@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { CidLink, encodeRawBlock, encodeUtf8 } from '../src/snapshot-v2/codec.mts';
 import {
   analysisToEntity,
   countEmailIndexEntries,
+  countEmailIndexEntriesInFile,
   dedupeAnalyses,
   emailHitToEntity,
 } from '../scripts/leak-epoch5-seal.mts';
@@ -50,6 +54,19 @@ test('countEmailIndexEntries counts entries by byte scan without decoding the fi
   const view = many.subarray(5, many.length - 2);
   assert.equal(countEmailIndexEntries(view), 2);
   assert.equal(countEmailIndexEntries(enc('{"notAnEntry":true}')), 0);
+});
+
+test('countEmailIndexEntriesInFile streams and survives a needle split across chunks', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epoch5-index-'));
+  const file = path.join(dir, 'index.json');
+  const boundary = 4 * 1024 * 1024;
+  const head = '[' + 'x'.repeat(boundary - 8);
+  const body = '"emailHash16":"0123456789abcdef"},{"emailHash16":"aaaaaaaaaaaaaaaa"}]';
+  fs.writeFileSync(file, head + body);
+  assert.equal(await countEmailIndexEntriesInFile(file), 2);
+  const empty = path.join(dir, 'empty.json');
+  fs.writeFileSync(empty, '[]');
+  assert.equal(await countEmailIndexEntriesInFile(empty), 0);
 });
 
 test('emailHitToEntity carries hashes and locators, never raw addresses', () => {

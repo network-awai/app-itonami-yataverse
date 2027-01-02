@@ -19,6 +19,7 @@
 // Pure builders are exported for unit tests; main() runs only as a script.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
 import { streamTarGzMembers } from '../src/leak-resume.mts';
 import type { MurakumoAnalysis } from '../src/leak-pipeline.mts';
@@ -175,18 +176,58 @@ export function countEmailIndexEntries(bytes: Uint8Array): number {
   }
 }
 
-/** PUT a plain JSON object to B2 with GET sha256 readback (for the hash-only email index). */
-async function putJsonObject(key: string, bytes: Uint8Array): Promise<void> {
+/** Streaming variant of countEmailIndexEntries for on-disk indexes (bounded memory). */
+export async function countEmailIndexEntriesInFile(filePath: string): Promise<number> {
+  const needle = Buffer.from('"emailHash16"', 'utf8');
+  let count = 0;
+  let carry: Buffer = Buffer.alloc(0);
+  const stream = fs.createReadStream(filePath, { highWaterMark: 4 * 1024 * 1024 });
+  for await (const part of stream) {
+    const chunk = part as Buffer;
+    const buf = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+    let from = 0;
+    for (;;) {
+      const at = buf.indexOf(needle, from);
+      if (at < 0) break;
+      count++;
+      from = at + needle.length;
+    }
+    const keep = needle.length - 1;
+    carry = buf.length > keep ? Buffer.from(buf.subarray(buf.length - keep)) : Buffer.from(buf);
+  }
+  return count;
+}
+
+/**
+ * PUT a plain JSON file to B2 with GET sha256 readback (for the hash-only
+ * email index). Truly streaming: the file is hashed from disk, PUT from a
+ * file stream, and the readback is hashed as it arrives, so peak memory
+ * stays bounded regardless of index size (a buffered copy of the ~1.8GB
+ * epoch5 index OOM-killed the seal pod against its 6Gi limit on the 4Gi
+ * node).
+ */
+async function putJsonFileObject(key: string, filePath: string): Promise<void> {
   const opts = loadB2GatewayOpts();
   const endpoint = opts.endpoint ?? 'https://s3.us-west-004.backblazeb2.com';
   const region = opts.region ?? regionFromEndpoint(endpoint) ?? undefined;
   if (!opts.keyId || !opts.secret || !region) throw new Error('b2-credentials-incomplete');
   const base = endpoint.endsWith('/') ? endpoint.slice(0, -1) : endpoint;
   const url = `${base}/${opts.bucket ?? 'yataverse-blocks'}/${opts.prefix ?? 'ipld/'}${key}`;
-  const digestHex = sha256Hex(bytes);
+  const { sha256: digestHex, bytes: byteCount } = await hashFile(filePath);
   const putHeaders = signV4({ method: 'PUT', url, headers: { 'content-type': 'application/json' }, payloadHash: digestHex, keyId: opts.keyId, secret: opts.secret, region });
-  const put = await fetch(url, { method: 'PUT', headers: putHeaders, body: bytes, signal: AbortSignal.timeout(900_000), redirect: 'manual' });
-  if (!put.ok) throw new Error('b2-index-put-failed:' + put.status);
+  await new Promise<void>((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request({ hostname: u.hostname, path: u.pathname, method: 'PUT', headers: { ...putHeaders, 'content-length': String(byteCount) } }, (res) => {
+      res.resume();
+      res.on('end', () => {
+        if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) resolve();
+        else reject(new Error('b2-index-put-failed:' + res.statusCode));
+      });
+    });
+    req.setTimeout(900_000, () => req.destroy(new Error('b2-index-put-timeout')));
+    req.on('error', reject);
+    fs.createReadStream(filePath, { highWaterMark: 4 * 1024 * 1024 }).pipe(req);
+  });
   const getHeaders = signV4({ method: 'GET', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: opts.keyId, secret: opts.secret, region });
   const got = await fetch(url, { method: 'GET', headers: getHeaders, signal: AbortSignal.timeout(600_000), redirect: 'manual' });
   if (!got.ok) throw new Error('b2-index-get-failed:' + got.status);
@@ -202,7 +243,7 @@ async function putJsonObject(key: string, bytes: Uint8Array): Promise<void> {
     if (done) break;
     if (value) { hash.update(value); backBytes += value.length; }
   }
-  if (backBytes !== bytes.length || hash.digest('hex') !== digestHex) throw new Error('b2-index-readback-mismatch');
+  if (backBytes !== byteCount || hash.digest('hex') !== digestHex) throw new Error('b2-index-readback-mismatch');
 }
 
 async function main(): Promise<void> {
@@ -265,10 +306,9 @@ async function main(): Promise<void> {
     console.log('epoch5-no-email-index-file');
   } else {
     try {
-      const indexBytes = new Uint8Array(fs.readFileSync(emailIndexPath));
-      emailIndexEntries = countEmailIndexEntries(indexBytes);
+      emailIndexEntries = await countEmailIndexEntriesInFile(emailIndexPath);
       emailIndexKey = `epoch5-email-index/${packCid}.json`;
-      await putJsonObject(emailIndexKey, indexBytes);
+      await putJsonFileObject(emailIndexKey, emailIndexPath);
     } catch (e) {
       console.log('epoch5-email-index-publish-failed:' + (e instanceof Error ? e.message : 'unknown'));
       emailIndexEntries = null;
