@@ -134,9 +134,10 @@ async function verify(cid: string, flags: Record<string, string | boolean>) {
     && seriesOk;
   const receipt = { ...result, decision: ok ? 'reconciled' : 'mismatch' };
   if (flags['write-receipt']) {
-    fs.mkdirSync(path.dirname(RECEIPT_PATH), { recursive: true });
-    fs.writeFileSync(RECEIPT_PATH, `${JSON.stringify(receipt, null, 2)}\n`);
-    console.error(`wrote ${RECEIPT_PATH}`);
+    const dest = typeof flags.receipt === 'string' ? path.resolve(flags.receipt) : RECEIPT_PATH;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, `${JSON.stringify(receipt, null, 2)}\n`);
+    console.error(`wrote ${dest}`);
   }
   console.log(JSON.stringify(receipt, null, 2));
   if (!ok) process.exitCode = 1;
