@@ -963,3 +963,92 @@ body {
   background: var(--kh-shu-tint);
 }
 
+/* AWAI-5212: 3D GlobeView (_GlobeView), Scale-Gated LOD & Unified Time Axis */
+.kh-globe-stage {
+  position: relative;
+  width: 100%;
+  height: 600px;
+  min-height: 460px;
+  background: var(--kh-plate);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+@media (max-width: 760px) {
+  .kh-globe-stage {
+    height: 420px;
+    min-height: 360px;
+  }
+}
+
+.kh-globe-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--kh-mono);
+  font-size: 0.78rem;
+  color: var(--kh-muted);
+  background: var(--kh-draft);
+}
+
+.kh-globe-warn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  max-width: min(460px, calc(100% - 140px));
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--kh-shu);
+  border-left: 3px solid var(--kh-shu);
+  background: var(--kh-surface);
+  color: var(--kh-ink);
+  font-family: var(--kh-mono);
+  font-size: 0.69rem;
+  border-radius: 2px;
+}
+
+.kh-lod-time-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.7rem;
+  border: 1px solid var(--kh-rule);
+  background: var(--kh-surface);
+  border-radius: 2px;
+}
+
+.kh-lod-group,
+.kh-time-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.kh-lod-link {
+  font-family: var(--kh-mono);
+  font-size: 0.71rem;
+  color: var(--kh-shu);
+  text-decoration: none;
+  margin-left: 0.25rem;
+}
+
+.kh-lod-link:hover {
+  text-decoration: underline;
+}
+
+.kh-time-readout {
+  font-family: var(--kh-mono);
+  font-size: 0.69rem;
+  color: var(--kh-muted);
+  background: var(--kh-plate);
+  padding: 0.14rem 0.42rem;
+  border-radius: 2px;
+}
+

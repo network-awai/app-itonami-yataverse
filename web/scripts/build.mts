@@ -192,12 +192,12 @@ const khHtml = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>金融・法人・決済 世界オントロジー地図 (AWAI-4715) - Yataverse</title>
+  <title>金融・法人・決済 世界オントロジー 3D地球儀 (AWAI-5212) - Yataverse</title>
   <link rel="stylesheet" href="/ontology/kinyu-hojin-map/app.css">
 </head>
 <body>
   <div id="yataverse-kinyu-hojin-map-root"></div>
-  <noscript><p>Financial, Corporate &amp; Payment Rails World Ontology Map (AWAI-4715). <a href="/ontology/kinyu-hojin-map?format=html">Static monograph (HTML)</a> \u00b7 <a href="/ontology/kinyu-hojin-map?format=svg">World Map SVG</a> \u00b7 <a href="/ontology/v1/kinyu-hojin-map">JSON Data</a> \u00b7 <a href="/ontology/viewer">Observatory</a> \u00b7 <a href="/ontology/position-map">Position Map</a></p></noscript>
+  <noscript><p>Financial, Corporate &amp; Payment Rails 3D Globe Ontology Map (AWAI-5212, defaultProjection=globe-3d). <a href="/ontology/kinyu-hojin-map?format=html">Static monograph (HTML)</a> \u00b7 <a href="/ontology/kinyu-hojin-map?format=svg">World Map SVG</a> \u00b7 <a href="/ontology/v1/kinyu-hojin-map">JSON Data</a> \u00b7 <a href="/ontology/viewer">Observatory</a> \u00b7 <a href="/ontology/position-map">Position Map</a></p></noscript>
   <script type="module" src="/ontology/kinyu-hojin-map/app.js"></script>
 </body>
 </html>
