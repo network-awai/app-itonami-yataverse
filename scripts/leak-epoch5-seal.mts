@@ -135,7 +135,7 @@ async function hashFile(fullPath: string): Promise<{ sha256: string; bytes: numb
   return { sha256: hash.digest('hex'), bytes };
 }
 
-async function putPackObject(packCid: string, bytes: Uint8Array): Promise<void> {
+export async function putPackObject(packCid: string, bytes: Uint8Array): Promise<void> {
   const opts = loadB2GatewayOpts();
   const endpoint = opts.endpoint ?? 'https://s3.us-west-004.backblazeb2.com';
   const region = opts.region ?? regionFromEndpoint(endpoint) ?? undefined;
