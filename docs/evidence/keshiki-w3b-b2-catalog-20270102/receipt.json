@@ -1,0 +1,152 @@
+{
+  "schemaVersion": "awai.keshiki.w3b-b2-catalog-receipt.v1",
+  "catalogHeadSchema": "yataverse.ontology.catalog-head/v1",
+  "partitionDomain": "keshiki-imagery-l0",
+  "scope": "codex:AWAI-5209",
+  "parentIssue": "AWAI-5206",
+  "taskIssue": "AWAI-5209",
+  "trackingIssue": "AWAI-329",
+  "botItem": 1886,
+  "wave2cBotItem": 1754,
+  "targetUrl": "https://yataverse.com",
+  "mode": "execute",
+  "verifiedAt": "2027-01-02T06:40:04.386Z",
+  "sequence": 1,
+  "prevHeadCid": null,
+  "headCid": "bafyreie7djlik3bl5cyebzrc7df7zog6kbnv4beivzdyghfqj6kfeiw47a",
+  "carPackCid": "bafkreiapeesqzda63gmq76q2isstjvhruyof5il7xikuuzfd62ufv326va",
+  "manifestCid": "bafyreihpc2dbzgzoqachmw3scgwhfnh2ply2nvtipvupunzg5utwogk2e4",
+  "overlayCid": "bafkreihvdjygoyq3n5uicgat5bcjx2bahxhwlrnpcplxgweau67gc7qmb4",
+  "archiveSha256": "sha256:0f21250c8c1ed9990ffa1a44a534d4f1a61c5ea17fba154a64a3f6a85aef5ea8",
+  "archiveBytes": 9552,
+  "headCborSha256": "sha256:9f1a56856c2be8b040e622f8cbfcb8de505b5e0488ae47831cb04f945222dcf8",
+  "headCborBytes": 1317,
+  "dataOriginBreakdown": {
+    "scenes": {
+      "synthetic-contract-check": 4,
+      "real-public-probe": 0
+    },
+    "totalDomainRows": 25,
+    "scenesCount": 4,
+    "detectedObjectsCount": 7,
+    "changeDeltasCount": 2,
+    "reconstructionsCount": 1,
+    "entityLinksCount": 5,
+    "sourceAuditsCount": 6,
+    "plateauLazyLinksCount": 8,
+    "isFixture": true,
+    "liveTelemetry": false
+  },
+  "spatialEnvelope": {
+    "crs": "EPSG:4326",
+    "bbox": [
+      139.7,
+      35.52,
+      139.84,
+      35.64
+    ],
+    "hasGeoCoordinates": true,
+    "spatialGranularity": "scene-bbox",
+    "scaleLevel": "L0-earth-surface",
+    "eagerLoadSubEarth": false,
+    "basemapCompat": {
+      "awai3464NaturalEarth": true,
+      "awai4717MapViewCompatible": true,
+      "deckGlViews": [
+        "_GlobeView",
+        "MapView"
+      ],
+      "spatialFilters": [
+        "withinBoundingBox",
+        "withinDistanceOf"
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "role": "overlay-gzip",
+      "cid": "bafkreihvdjygoyq3n5uicgat5bcjx2bahxhwlrnpcplxgweau67gc7qmb4",
+      "codec": "raw",
+      "bytes": 7865,
+      "sha256": "sha256:f51a7067621b6f68811813e8449be8203dcf65c5af13d7735880a7be617e0c0f",
+      "skippedExisting": false,
+      "writeVerified": true,
+      "receiptCid": "bafyreiffg5b4bvd75l3bg73dgsjnfrjpyzx5ljbf5mkwp3xmucq7tbboq4",
+      "receiptVerified": true,
+      "readbackHttpStatus": 200,
+      "readbackBytes": 7865,
+      "readbackSha256": "sha256:f51a7067621b6f68811813e8449be8203dcf65c5af13d7735880a7be617e0c0f",
+      "readbackDigestVerified": true,
+      "readbackSourceHeader": "store"
+    },
+    {
+      "role": "shard-manifest",
+      "cid": "bafyreihpc2dbzgzoqachmw3scgwhfnh2ply2nvtipvupunzg5utwogk2e4",
+      "codec": "dag-cbor",
+      "bytes": 1391,
+      "sha256": "sha256:ef16861c9b2e8004765b7211ac72b4fa7af1a6d6687d68fa3726ed2767195a27",
+      "skippedExisting": false,
+      "writeVerified": true,
+      "receiptCid": "bafyreihjvsokr2cltclimrqixs7w25qppim77tqm2egdjczcohqjud4cai",
+      "receiptVerified": true,
+      "readbackHttpStatus": 200,
+      "readbackBytes": 1391,
+      "readbackSha256": "sha256:ef16861c9b2e8004765b7211ac72b4fa7af1a6d6687d68fa3726ed2767195a27",
+      "readbackDigestVerified": true,
+      "readbackSourceHeader": "store"
+    },
+    {
+      "role": "carv2-pack",
+      "cid": "bafkreiapeesqzda63gmq76q2isstjvhruyof5il7xikuuzfd62ufv326va",
+      "codec": "raw",
+      "bytes": 9552,
+      "sha256": "sha256:0f21250c8c1ed9990ffa1a44a534d4f1a61c5ea17fba154a64a3f6a85aef5ea8",
+      "skippedExisting": false,
+      "writeVerified": true,
+      "receiptCid": "bafyreiccdxu7mgvtbblsqtw2cydg3sb5dbzxeczxlvfdfuqyoth7fs7s7i",
+      "receiptVerified": true,
+      "readbackHttpStatus": 200,
+      "readbackBytes": 9552,
+      "readbackSha256": "sha256:0f21250c8c1ed9990ffa1a44a534d4f1a61c5ea17fba154a64a3f6a85aef5ea8",
+      "readbackDigestVerified": true,
+      "readbackSourceHeader": "store"
+    },
+    {
+      "role": "catalog-head",
+      "cid": "bafyreie7djlik3bl5cyebzrc7df7zog6kbnv4beivzdyghfqj6kfeiw47a",
+      "codec": "dag-cbor",
+      "bytes": 1317,
+      "sha256": "sha256:9f1a56856c2be8b040e622f8cbfcb8de505b5e0488ae47831cb04f945222dcf8",
+      "skippedExisting": false,
+      "writeVerified": true,
+      "receiptCid": "bafyreibh2nlowih5dwcw5tctajxjc5ya3frqfyk6rxnlyy7hcbkjnofsia",
+      "receiptVerified": true,
+      "readbackHttpStatus": 200,
+      "readbackBytes": 1317,
+      "readbackSha256": "sha256:9f1a56856c2be8b040e622f8cbfcb8de505b5e0488ae47831cb04f945222dcf8",
+      "readbackDigestVerified": true,
+      "readbackSourceHeader": "store"
+    }
+  ],
+  "allReadbacksHttp200": true,
+  "allReadbackDigestsVerified": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "b2Compatible": true,
+    "b2BackedOnly": true,
+    "r2Used": false,
+    "durableObjectsUsed": false,
+    "fullTextBytesHeld": 0,
+    "piiExcluded": true,
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "epistemicStatus": "hypothesis",
+    "observedPromotion": "forbidden",
+    "verdictProhibited": true,
+    "externalTileApisUsed": false,
+    "secretsLogged": false
+  },
+  "authScheme": "cacao",
+  "receiptSha256": "sha256:f1f31bf80366bde331cd2f78fbeab8d589051e152f7ebe1b33152c02716b875e"
+}

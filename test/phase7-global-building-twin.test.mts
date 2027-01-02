@@ -777,9 +777,9 @@ test('19. Worker route /ontology/v1/sub-earth/global-weather/:regionId: live Ope
 });
 
 test('20. 26th catalog domain (sekai-tatemono-bim), 7 cross-domain bridges, 7 Wiki anchors & /wiki/search?q=bishopsgate', async () => {
-  assert.equal(DOMAIN_CATALOG.length, 26);
-  assert.equal(domainCatalogSummary().domainCount, 26);
-  assert.equal(domainCatalogSummary().knownShardCount, 1501);
+  assert.equal(DOMAIN_CATALOG.length, 27);
+  assert.equal(domainCatalogSummary().domainCount, 27);
+  assert.equal(domainCatalogSummary().knownShardCount, 1502);
   const entry = getDomainEntry('sekai-tatemono-bim');
   assert.ok(entry);
   assert.equal(entry.shardCount, 7);

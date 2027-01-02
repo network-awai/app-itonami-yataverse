@@ -317,9 +317,9 @@ test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 24, wi
     451,
   );
 
-  // Catalog 26 + Wiki
-  assert.equal(DOMAIN_CATALOG.length, 26);
-  assert.equal(domainCatalogSummary().domainCount, 26);
+  // Catalog 27 + Wiki
+  assert.equal(DOMAIN_CATALOG.length, 27);
+  assert.equal(domainCatalogSummary().domainCount, 27);
   const entry = getDomainEntry('tokyo-station-twin');
   assert.ok(entry);
   assert.equal(entry.queryability, 'live-indexed');
@@ -330,7 +330,7 @@ test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 24, wi
     summary: { domainCount: number };
     domains: Array<{ domainId: string }>;
   };
-  assert.equal(catBody.summary.domainCount, 26);
+  assert.equal(catBody.summary.domainCount, 27);
   assert.ok(catBody.domains.some((d) => d.domainId === 'tokyo-station-twin'));
 
   const ws = searchWikiObjects({ query: 'tokyo-station' });

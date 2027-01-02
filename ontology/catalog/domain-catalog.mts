@@ -980,6 +980,43 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: GLOBAL_BUILDING_TWIN_MANIFEST.regionsManifestBlock.cid,
     defaultSqlPreset: 'SELECT regionId, cityNameEn, countryIso2, currency, buildingCount FROM GlobalRegionHub ORDER BY regionId LIMIT 10',
   },
+  {
+    domainId: 'keshiki',
+    rid: 'ri.ontology.yataverse.domain.keshiki',
+    displayName: 'Keshiki L0 Imagery & Change-Detection Hypotheses (dapp:keshiki)',
+    displayNameJa: 'Keshiki 衛星・街路画像 L0 仮説・変化検出',
+    description: 'L0-earth-surface satellite optical/SAR and PII-redacted street-view imagery ontology (awai.keshiki.imagery.v1) with lazy PLATEAU L-1..L-3 spatial join bridge descriptors (eagerLoadSubEarth=false, zero L-4 eager loads). Strictly hypothesis/proposal-only (epistemicStatus="hypothesis", observedPromotion="forbidden", verdictProhibited=true, non-empty falsifiers), zero external tile APIs, piiExcluded=true, fullTextBytesHeld=0. Initial B2 CARv2 catalog-head seq 1 publishes the synthetic Tokyo Bay / Haneda contract-check fixture (4 scenes, 7 objects, 2 deltas, 1 reconstruction, 5 links, 6 source audits = 25 rows; dataOrigin="synthetic-contract-check", real-public-probe=0) pending Wave 3C real STAC metadata ingestion (AWAI-5209 / AWAI-5206 / AWAI-329).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'docs/evidence/keshiki-w3b-b2-catalog-20270102/receipt.json',
+    observedAt: '2027-01-02T06:40:04.386Z',
+    entityCount: 25,
+    shardCount: 1,
+    bytesStored: 9552,
+    license: 'Apache-2.0 (schema & synthetic-contract-check fixture; admitted real sources CC-BY-4.0 / CC-BY-SA-4.0; fullTextBytesHeld=0)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('keshiki', 'ImagerySceneObservation', 'sceneId', 'sceneId', 'L0-earth-surface satellite optical/SAR or PII-redacted street-view scene metadata observation (4 synthetic-contract-check rows).'), kotobaType: ':keshiki/ImagerySceneObservation' },
+      { ...ot('keshiki', 'DetectedObjectHypothesis', 'objectId', 'objectClass', 'Detector-emitted object hypothesis with mandatory non-empty falsifiers and observedPromotion="forbidden" (7 rows).'), kotobaType: ':keshiki/DetectedObjectHypothesis' },
+      { ...ot('keshiki', 'ChangeDetectionDelta', 'deltaId', 'changeKind', 'Bi-temporal imagery change hypothesis preserving null unmeasured spectral deltas (2 rows).'), kotobaType: ':keshiki/ChangeDetectionDelta' },
+      { ...ot('keshiki', 'SurfaceReconstructionArtifact', 'artifactId', 'sceneGroupId', 'Metadata-only 3DGS/COLMAP/DEM reconstruction artifact descriptor (1 row).'), kotobaType: ':keshiki/SurfaceReconstructionArtifact' },
+      { ...ot('keshiki', 'ImageryToEntityLink', 'linkId', 'targetEntityId', 'Hypothesis-only cross-domain link binding detected imagery objects to geospatial, corporate, or industrial identifiers (5 rows).'), kotobaType: ':keshiki/ImageryToEntityLink' },
+      { ...ot('keshiki', 'KeshikiSourceAuditEntry', 'auditId', 'sourceId', 'Source license, API-key, HTTPS SSRF, and PII gate audit entry (6 rows).'), kotobaType: ':keshiki/KeshikiSourceAuditEntry' },
+    ],
+    linkTypes: [
+      lt('keshiki-scene-detected-objects', 'keshiki', 'ImagerySceneObservation', 'keshiki', 'DetectedObjectHypothesis', 'detected-objects', 'hypothesis'),
+      lt('keshiki-before-scene-deltas', 'keshiki', 'ImagerySceneObservation', 'keshiki', 'ChangeDetectionDelta', 'outgoing-change-deltas', 'hypothesis'),
+      lt('keshiki-after-scene-deltas', 'keshiki', 'ImagerySceneObservation', 'keshiki', 'ChangeDetectionDelta', 'incoming-change-deltas', 'hypothesis'),
+      lt('keshiki-object-entity-links', 'keshiki', 'DetectedObjectHypothesis', 'keshiki', 'ImageryToEntityLink', 'entity-links', 'hypothesis'),
+      lt('keshiki-link-geospatial', 'keshiki', 'ImageryToEntityLink', 'geospatial', 'GeoFeature', 'spatial-coincidence', 'schema-bridge'),
+      lt('keshiki-link-corporate', 'keshiki', 'ImageryToEntityLink', 'corporate', 'CorporateEntity', 'spatial-coincidence', 'schema-bridge'),
+      lt('keshiki-plateau-tokyo-bridge', 'keshiki', 'ImagerySceneObservation', 'tokyo-station-twin', 'Building', 'lazy-plateau-corridor-link', 'schema-bridge'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Published to owned Backblaze B2 (r2Used=false, durableObjectsUsed=false, piiExcluded=true, fullTextBytesHeld=0) as yataverse.ontology.catalog-head/v1 seq 1 (headCid bafyreie7djlik3bl5cyebzrc7df7zog6kbnv4beivzdyghfqj6kfeiw47a, carPackCid bafkreiapeesqzda63gmq76q2isstjvhruyof5il7xikuuzfd62ufv326va, manifestCid bafyreihpc2dbzgzoqachmw3scgwhfnh2ply2nvtipvupunzg5utwogk2e4, overlayCid bafkreihvdjygoyq3n5uicgat5bcjx2bahxhwlrnpcplxgweau67gc7qmb4) with all 4 signed Ed25519 storage receipts and live HTTP 200 SHA-256 readbacks verified via yataverse-read-source=store. Fixture scenes are explicitly tagged synthetic-contract-check (real-public-probe=0); interactive L0 _GlobeView overlay wired into EarthMapView.tsx with lazy LOD.',
+    basisCid: 'bafyreie7djlik3bl5cyebzrc7df7zog6kbnv4beivzdyghfqj6kfeiw47a',
+    defaultSqlPreset: "SELECT objectId, sceneId, objectClass, confidence, epistemicStatus, observedPromotion, falsifierCount FROM DetectedObjectHypothesis WHERE scaleLevel = 'L0-earth-surface' ORDER BY objectId LIMIT 20",
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -1031,6 +1068,9 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'global-bim-statute-in-legal', fromDomain: 'sekai-tatemono-bim', fromType: 'JurisdictionStatuteCrosswalk', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
   { apiName: 'global-bim-aec-value-chain', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalBuildingBim', toDomain: 'value-chain', toType: 'SupplyChainBenchmark', relationKind: 'aec-lifecycle-chain', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
   { apiName: 'global-bim-realtime-hazard', fromDomain: 'sekai-tatemono-bim', fromType: 'GlobalRegionHub', toDomain: 'realtime-telemetry', toType: 'SeismicEvent', relationKind: 'hazard-telemetry', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/global-building-twin-ontology.mts' },
+  { apiName: 'keshiki-link-geospatial', fromDomain: 'keshiki', fromType: 'ImageryToEntityLink', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'spatial-coincidence', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/keshiki-w3b-b2-catalog-20270102/receipt.json' },
+  { apiName: 'keshiki-link-corporate', fromDomain: 'keshiki', fromType: 'ImageryToEntityLink', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'spatial-coincidence', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/keshiki-w3b-b2-catalog-20270102/receipt.json' },
+  { apiName: 'keshiki-plateau-tokyo-bridge', fromDomain: 'keshiki', fromType: 'ImagerySceneObservation', toDomain: 'tokyo-station-twin', toType: 'Building', relationKind: 'lazy-plateau-corridor-link', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/geo-domains/keshiki-l0-globe-projection.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

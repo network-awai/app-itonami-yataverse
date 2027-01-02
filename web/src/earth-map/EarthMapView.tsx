@@ -211,6 +211,16 @@ import {
   type ShijoOverlayVenue,
 } from './hojin-shijo-overlay.mts';
 import {
+  KESHIKI_AUTHORITY_NOTICE,
+  KESHIKI_INK_WASHI_PALETTE,
+  buildKeshikiImageryOverlay,
+  type KeshikiOverlayObjectNode,
+} from './keshiki-imagery-overlay.mts';
+import {
+  KESHIKI_L0_OVERLAY_BUNDLE,
+  KESHIKI_L0_OVERLAY_DATA_ORIGIN,
+} from './keshiki-l0-fixture.mts';
+import {
   buildDashedGreatCircleSegments,
   evaluateCosmicVertexWhatIf,
   parseVertexScenarioParam,
@@ -243,6 +253,7 @@ type SelectedEarthObject =
   | { kind: 'hojin-point'; id: string; data: HojinOverlayPoint }
   | { kind: 'shijo-venue'; id: string; data: ShijoOverlayVenue }
   | { kind: 'shijo-country'; id: string; data: ShijoOverlayCountry }
+  | { kind: 'keshiki-object'; id: string; data: KeshikiOverlayObjectNode }
   | {
       kind: 'country';
       id: string;
@@ -610,6 +621,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       ? parseHojinShijoOverlayParams(window.location.search, window.location.hash).showShijo
       : false,
   );
+  const [showKeshikiOverlay, setShowKeshikiOverlay] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const raw = window.location.search + '&' + window.location.hash.replace(/^[#?]/, '');
+    return /(?:[?&]|^)keshiki=1(?:&|$)|(?:[?&]|^)overlay=[^&]*keshiki/.test(raw);
+  });
   const [realtimeRefreshNonce, setRealtimeRefreshNonce] = useState<number>(0);
   const [realtimeState, setRealtimeState] = useState<RealtimeLoadState>({
     status: 'idle',
@@ -2034,6 +2050,16 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }),
     [isEarthScale, activeScale, showHojinOverlay, showShijoOverlay, projection, theme, selected],
   );
+  const keshikiImageryOverlay = useMemo(
+    () => buildKeshikiImageryOverlay({
+      activeScale: isEarthScale && showKeshikiOverlay ? 'L0-earth-surface' : activeScale,
+      bundle: isEarthScale && showKeshikiOverlay ? KESHIKI_L0_OVERLAY_BUNDLE : undefined,
+      projectionMode: projection,
+      theme,
+      selectedObjectId: selected?.kind === 'keshiki-object' ? selected.data.objectId : null,
+    }),
+    [isEarthScale, showKeshikiOverlay, activeScale, projection, theme, selected],
+  );
 
   const activeSpaceWeatherLine = useMemo<string | null>(() => {
     if (activeScale !== 'earth-moon' && activeScale !== 'solar-system') return null;
@@ -2468,6 +2494,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       && selected.kind !== 'hojin-point'
       && selected.kind !== 'shijo-venue'
       && selected.kind !== 'shijo-country'
+      && selected.kind !== 'keshiki-object'
     ) {
       const label = selected.kind === 'airport'
         ? (selected.data.iata ?? selected.data.ident)
@@ -3609,6 +3636,41 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
     }
 
+    // 8f-ter. AWAI-5209 Toggleable L0 Overlay: keshiki (lazy L0 imagery, default globe-3d, zero external tile APIs)
+    if (keshikiImageryOverlay.active) {
+      for (const desc of keshikiImageryOverlay.layers) {
+        if (desc.layerType === 'PolygonLayer' && PolygonLayer) {
+          built.push(new PolygonLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+            pickable: desc.pickable,
+          }));
+        } else if (desc.layerType === 'ArcLayer' && ArcLayer) {
+          built.push(new ArcLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+            pickable: desc.pickable,
+          }));
+        } else if (desc.layerType === 'ScatterplotLayer' && ScatterplotLayer) {
+          built.push(new ScatterplotLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+            pickable: desc.pickable,
+            onClick: (info: { object?: unknown }) => {
+              if (!info.object) return;
+              if (desc.id === 'keshiki-l0-detected-objects') {
+                const obj = info.object as KeshikiOverlayObjectNode;
+                setSelected({ kind: 'keshiki-object', id: obj.objectId, data: obj });
+              }
+            },
+          }));
+        }
+      }
+    }
+
     // 8g. Cosmic & Realtime Vertex What-if Globe Overlay (dashed vermilion 1-hop cascade arcs)
     if (vertexOpen && vertexTab === 'cosmic' && cosmicVertexResult) {
       if (PolygonLayer && cosmicVertexResult.radiusKm !== null) {
@@ -3823,6 +3885,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     activeRealtimeData,
     activeDomainShardsData,
     hojinShijoOverlay,
+    keshikiImageryOverlay,
     anchorEpochMs,
     vertexOpen,
     vertexTab,
@@ -4503,7 +4566,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                                   ? 'shijo-chishiki · ' + selected.data.kind
                                   : selected.kind === 'shijo-country'
                                     ? 'shijo-chishiki · country-issuer-cluster'
-                                    : 'Country'}
+                                    : selected.kind === 'keshiki-object'
+                                      ? 'keshiki · DetectedObjectHypothesis'
+                                      : 'Country'}
         </span>
         <button type="button" className="atg-icon-close" aria-label="Close Object View" onClick={() => setSelected(null)}>×</button>
       </div>
@@ -4534,7 +4599,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                                 ? selected.data.name + ' (' + selected.data.mic + ')'
                                 : selected.kind === 'shijo-country'
                                   ? selected.data.name + ' (' + selected.data.iso2 + ')'
-                                  : selected.data.name}
+                                  : selected.kind === 'keshiki-object'
+                                    ? selected.data.objectClass + ' (' + selected.data.objectId + ')'
+                                    : selected.data.name}
       </h2>
       <p className="yv-earth-rid">
         {'ri.ontology.yataverse.' + selected.kind + '.' + selected.id}
@@ -4670,6 +4737,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Source SHA-256</th><td title={selected.data.sourceSha256}>{selected.data.sourceSha256.slice(0, 16) + '…'}</td></tr>
               <tr><th>B2 / Head</th><td>{HOJIN_SHIJO_SOURCE_META.shijo.b2OntologyCid.slice(0, 14) + '… · seq 1 (seq 2 pending)'}</td></tr>
             </>
+          ) : selected.kind === 'keshiki-object' ? (
+            <>
+              <tr><th>Domain</th><td>{'keshiki (' + selected.data.sceneModality + ')'}</td></tr>
+              <tr><th>Scene ID</th><td>{selected.data.sceneId}</td></tr>
+              <tr><th>Detector</th><td>{selected.data.detectorId}</td></tr>
+              <tr><th>Confidence</th><td>{selected.data.confidence === null ? 'unmeasured' : Math.round(selected.data.confidence * 100) + '%'}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
+              <tr><th>Scale / LOD</th><td>{selected.data.scaleLevel + ' (eagerLoadSubEarth=false)'}</td></tr>
+              <tr><th>Epistemic</th><td>{selected.data.epistemicStatus + ' (observedPromotion=' + selected.data.observedPromotion + ')'}</td></tr>
+              <tr><th>Falsifiers</th><td>{String(selected.data.falsifiers.length) + ' declared'}</td></tr>
+              <tr><th>Data Origin</th><td>{selected.data.dataOrigin}</td></tr>
+              <tr><th>Guardrail</th><td>{KESHIKI_AUTHORITY_NOTICE}</td></tr>
+            </>
           ) : (
             <>
               <tr><th>ISO</th><td>{selected.data.iso}</td></tr>
@@ -4767,7 +4847,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                           ? '/wiki?domain=kinyu-kessai&q=' + encodeURIComponent(selected.data.mic)
                           : selected.kind === 'shijo-country'
                             ? '/wiki?domain=sekai&q=' + encodeURIComponent(selected.data.iso2)
-                            : '/wiki'}
+                            : selected.kind === 'keshiki-object'
+                              ? '/wiki?domain=keshiki&type=DetectedObjectHypothesis&id=' + encodeURIComponent(selected.data.objectId)
+                              : '/wiki'}
         >
           {'Open in Object Wiki →'}
         </a>
@@ -5284,6 +5366,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       data-selected-id={selectedCosmic?.id ?? selected?.id ?? ''}
       data-hojin-overlay={String(showHojinOverlay)}
       data-shijo-overlay={String(showShijoOverlay)}
+      data-keshiki-overlay={String(showKeshikiOverlay)}
       data-vertex-open={String(vertexOpen)}
       data-affected-routes={String(scenario?.metrics.affectedRoutes ?? 0)}
     >
@@ -5509,6 +5592,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           >
             Shijo 23
           </button>
+          <button
+            type="button"
+            data-testid="overlay-chip-keshiki"
+            aria-pressed={showKeshikiOverlay}
+            className={showKeshikiOverlay ? 'yv-temporal-epoch-chip yv-earth-btn-active' : 'yv-temporal-epoch-chip'}
+            onClick={() => setShowKeshikiOverlay((v) => !v)}
+          >
+            Keshiki L0
+          </button>
           {temporalLayer === 'realtime' ? (
             <>
               <span className="yv-temporal-sep" aria-hidden="true" />
@@ -5706,6 +5798,24 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             </span>
           ) : null}
           <span style={{ color: 'var(--yv-muted, #57534e)' }}>observed · 0 external hosts</span>
+        </div>
+      ) : null}
+
+      {!vertexOpen && isEarthScale && showKeshikiOverlay ? (
+        <div
+          className="yv-temporal-legend-pill"
+          data-testid="keshiki-imagery-legend-pill"
+          style={showHojinOverlay || showShijoOverlay ? { bottom: '4.75rem' } : undefined}
+        >
+          <span style={{ color: KESHIKI_INK_WASHI_PALETTE[theme].cobaltHex, fontWeight: 700 }}>
+            {'■ Keshiki L0 (' + keshikiImageryOverlay.computedScenes + ' scenes · ' + keshikiImageryOverlay.computedObjects + ' hyp · ' + keshikiImageryOverlay.computedPlateauLinks + ' lazy PLATEAU)'}
+          </span>
+          <span style={{ color: KESHIKI_INK_WASHI_PALETTE[theme].vermilionHex, fontWeight: 700 }}>
+            HYPOTHESIS
+          </span>
+          <span style={{ color: KESHIKI_INK_WASHI_PALETTE[theme].mutedHex }}>
+            {KESHIKI_L0_OVERLAY_DATA_ORIGIN + ' · eagerLoadSubEarth=false · 0 external hosts'}
+          </span>
         </div>
       ) : null}
 
@@ -6095,6 +6205,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                         <span className="yv-earth-pop-check-left">
                           <input type="checkbox" data-testid="overlay-toggle-shijo" checked={showShijoOverlay} onChange={(e) => setShowShijoOverlay(e.target.checked)} />
                           Shijo-Chishiki (23 venues · 8 arcs)
+                        </span>
+                      </label>
+                      <label className="yv-earth-pop-check">
+                        <span className="yv-earth-pop-check-left">
+                          <input type="checkbox" data-testid="overlay-toggle-keshiki" checked={showKeshikiOverlay} onChange={(e) => setShowKeshikiOverlay(e.target.checked)} />
+                          Keshiki L0 Imagery (hypothesis · lazy LOD)
                         </span>
                       </label>
                     </div>

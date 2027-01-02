@@ -233,7 +233,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   assert.match(entry.queryabilityReason, /54 entities, 82 edges/);
   assert.match(entry.queryabilityReason, /525-shard jawiki-20261201/);
   assert.match(entry.queryabilityReason, /160,582,846 resolved pagelinks/);
-  assert.equal(domainCatalogSummary().knownShardCount, 1501);
+  assert.equal(domainCatalogSummary().knownShardCount, 1502);
   assert.ok(!/collection-1|private-pack|encrypted-pack/i.test(entry.domainId + ' ' + entry.description + ' ' + entry.sourceRef));
   assert.deepEqual(entry.objectTypes.map((t) => t.apiName), ['WikipediaArticle', 'WikidataEntity', 'HyakkaClaim']);
   for (const t of entry.objectTypes) {
@@ -250,7 +250,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
   assert.equal(domainCatalogSummary().domainCount, DOMAIN_CATALOG.length);
-  assert.equal(DOMAIN_CATALOG.length, 26);
+  assert.equal(DOMAIN_CATALOG.length, 27);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
