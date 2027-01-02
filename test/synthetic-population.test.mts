@@ -19,8 +19,8 @@ const expected = expectedReconciliation(exp);
 test('values export matches the Wave 2 receipt expectations', () => {
   assert.equal(exp.schema, 'awai.synthetic-population.values-export/v1');
   assert.equal(exp.source.epochCid, SOURCE_EPOCH_CID);
-  assert.equal(exp.values.length, 719);
-  assert.equal(exp.indicators.length, 94);
+  assert.equal(exp.values.length, 726);
+  assert.equal(exp.indicators.length, 100);
   assert.equal(expected.suppressed, 20);
   for (const v of exp.values) {
     assert.ok(v.primarySourceUrl.startsWith('https://'), `${v.indicatorId} source must be HTTPS`);
@@ -33,8 +33,8 @@ test('facts carry aggregates only: no individual-level fields, suppression prese
   const facts = buildFacts(exp);
   const aggregates = facts.filter((f) => f.id.startsWith('SyntheticAggregate:'));
   const indicators = facts.filter((f) => f.id.startsWith('PublicIndicator:'));
-  assert.equal(aggregates.length, 719);
-  assert.equal(indicators.length, 94);
+  assert.equal(aggregates.length, 726);
+  assert.equal(indicators.length, 100);
   const suppressed = aggregates.filter((f) => f.suppressedSmallCell === true);
   assert.equal(suppressed.length, 20);
   for (const f of suppressed) assert.equal(f.value, null, `${f.id} suppressed value must be null`);
@@ -50,11 +50,11 @@ test('snapshot is deterministic and SQL reconciles locally', () => {
   const a = buildSyntheticSnapshot(exp);
   const b = buildSyntheticSnapshot(exp);
   assert.equal(a.basisCid, b.basisCid, 'same export must pin the same basis CID');
-  assert.equal(a.stats.facts, 813);
+  assert.equal(a.stats.facts, 826);
   const count = executeSql(a, 'SELECT COUNT(*) AS n FROM SyntheticAggregate', {}) as any;
-  assert.equal(count.rows[0].n, 719);
+  assert.equal(count.rows[0].n, 726);
   const rids = executeSql(a, 'SELECT COUNT(DISTINCT aggregateRid) AS n FROM SyntheticAggregate', {}) as any;
-  assert.equal(rids.rows[0].n, 719);
+  assert.equal(rids.rows[0].n, 726);
   const sum = executeSql(a, 'SELECT SUM(value) AS s FROM SyntheticAggregate', {}) as any;
   assert.ok(Math.abs(Number(sum.rows[0].s) - expected.liveSum) <= Math.max(1, Math.abs(expected.liveSum) * 1e-9));
   const series = executeSql(a,
@@ -72,8 +72,8 @@ test('recorded live readback receipt reconciles against this snapshot (Senzai br
   assert.equal(receipt.endpoint, 'https://yataverse.com/ontology/sql');
   assert.equal(receipt.sourceEpochCid, SOURCE_EPOCH_CID);
   assert.equal(receipt.basisCid, buildSyntheticSnapshot(exp).basisCid);
-  assert.equal(receipt.readback.aggregates, 719);
-  assert.equal(receipt.readback.distinctRids, 719);
+  assert.equal(receipt.readback.aggregates, 726);
+  assert.equal(receipt.readback.distinctRids, 726);
   assert.equal(receipt.readback.suppressed, 20);
   assert.ok(receipt.sum.absDiff <= Math.max(1, expected.liveSum * 1e-9));
   assert.equal(receipt.jpPopulationSeries.matchesSource, true);

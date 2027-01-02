@@ -1,26 +1,26 @@
 {
   "schema": "yataverse.synthetic-population.readback/v1",
   "scope": "codex:AWAI-5056",
-  "basisCid": "bafyreicfismlr7h7v2j6cl4hupyrfufg5ttxlodot7ryq4a2jlqaur7adq",
+  "basisCid": "bafyreihfnxtu3nucpafkgdtbvbh4vsgbjtg4aauhzpnq6jffxfbncrqdpm",
   "sourceEpochCid": "bafyreih23xvrxpyo6gnv6bcwu4lb4fdefk35ligtxgtonqqpzxsaszrxoq",
   "mode": "live-endpoint",
   "endpoint": "https://yataverse.com/ontology/sql",
   "expected": {
-    "aggregates": 719,
-    "distinctRids": 719,
+    "aggregates": 726,
+    "distinctRids": 726,
     "suppressed": 20,
-    "indicators": 94,
-    "liveSum": 786467737793208.4
+    "indicators": 100,
+    "liveSum": 786467866104287.8
   },
   "readback": {
-    "aggregates": 719,
-    "distinctRids": 719,
+    "aggregates": 726,
+    "distinctRids": 726,
     "suppressed": 20,
-    "indicators": 94
+    "indicators": 100
   },
   "sum": {
-    "live": 786467737793208,
-    "expected": 786467737793208.4,
+    "live": 786467866104287.4,
+    "expected": 786467866104287.8,
     "absDiff": 0.375
   },
   "jpPopulationSeries": {
@@ -48,6 +48,6 @@
     ],
     "matchesSource": true
   },
-  "recordedAt": "2027-01-02T09:16:43.051Z",
+  "recordedAt": "2027-01-02T09:22:37.516Z",
   "decision": "reconciled"
 }

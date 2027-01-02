@@ -7,9 +7,9 @@
     "epochUrl": "https://yataverse.com/ipfs/bafyreih23xvrxpyo6gnv6bcwu4lb4fdefk35ligtxgtonqqpzxsaszrxoq",
     "coverage": {
       "totalIndicators": 195,
-      "populatedIndicators": 94,
-      "pendingIndicators": 101,
-      "populatedValues": 719,
+      "populatedIndicators": 100,
+      "pendingIndicators": 95,
+      "populatedValues": 726,
       "byDomain": {
         "communities-events": {
           "total": 10,
@@ -43,18 +43,18 @@
         },
         "health": {
           "total": 22,
-          "populated": 10,
-          "pending": 12
+          "populated": 11,
+          "pending": 11
         },
         "households-housing": {
           "total": 13,
-          "populated": 1,
-          "pending": 12
+          "populated": 3,
+          "pending": 10
         },
         "religion-culture": {
           "total": 12,
-          "populated": 5,
-          "pending": 7
+          "populated": 6,
+          "pending": 6
         },
         "sns-platforms": {
           "total": 8,
@@ -68,8 +68,8 @@
         },
         "transport-vehicles": {
           "total": 20,
-          "populated": 5,
-          "pending": 15
+          "populated": 7,
+          "pending": 13
         },
         "web-services": {
           "total": 10,
@@ -99,8 +99,6 @@
       "hh.average-household-size": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "hh.single-person-households": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "hh.elderly-households": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
-      "hh.dwellings-stock": "World Bank catalog search 2027-01-02: household hits are consumption-expenditure series only (25 hits); dwelling stock is census/housing-survey data not fetched in Wave 4 batch (SBJ 2020 census bulletin fetched in Wave 2 carries household totals only).",
-      "hh.vacant-dwellings": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "hh.homeownership-rate": "World Bank catalog search 2027-01-02: no homeownership series (household hits are expenditure only); EU-SILC/national housing surveys not fetched in Wave 4 batch.",
       "hh.renter-households": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "hh.housing-starts": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
@@ -109,8 +107,7 @@
       "hh.overcrowded-households": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "health.life-expectancy-healthy": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "health.disease-incidence": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
-      "health.disease-prevalence": "IHME GBD prevalence estimates are not served by the probed World Bank API; no fetched HTTPS primary value in Wave 4 batch.",
-      "health.diabetes-prevalence": "World Bank series SH.STA.DIAB.ZS exists (diabetes prevalence % ages 20-79, probed with live JP/WLD values) but the catalog unit is persons and no 20-79 population denominator series is in the probed catalog; unit-correct count cannot be derived honestly. IDF Atlas is registration-gated.",
+      "health.diabetes-prevalence": "WHO GHO crude prevalence fetched (NCD_DIABETES_PREVALENCE_CRUDE, Japan 11.235% ages 18+ in 2022 via ghoapi.azureedge.net) and World Bank SH.STA.DIAB.ZS exists, but the catalog unit is persons (ages 20-79 per IDF) and no matching-age population denominator series is in the probed catalogs; left pending rather than mixing denominators.",
       "health.hiv-people-living": "World Bank catalog search (2027-01-02): no total people-living-with-HIV count series exists (only children 0-14 count SH.HIV.0014 and incidence counts/rates); UNAIDS modeled PLHIV tables not fetched in Wave 4 batch.",
       "health.malaria-cases": "World Bank series SH.MLR.INCD.P3 exists (incidence per 1,000 population at risk, catalog search 2027-01-02) but no at-risk population denominator was fetched; catalog unit is cases/year. Left pending rather than approximating with total population.",
       "health.covid-reported-cases": "WHO COVID dashboard reporting collapsed after 2023 and the series was not fetched in Wave 4; a stale partial count would mislead.",
@@ -138,8 +135,6 @@
       "emp.sector-employees-it": "OECD/Eurostat ICT-specialist dataset not fetched in Wave 4 batch.",
       "econ.external-debt-stocks": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
       "econ.government-debt-share": "World Bank indicator catalog searched 2027-01-02 (1,498 series fetched to /tmp/wb-ind.json) plus per-indicator HTTPS probes in the Wave 4 continuation: no series matching this catalog definition (unit/cohort/geo) returned a JP/WORLD value, and the named primary source was not otherwise fetched; left pending rather than invented.",
-      "veh.passenger-car-stock": "World Bank vehicle series retired in API v2 ('Invalid value' probe 2027-01-02); OICA/JAMA primary tables are spreadsheet downloads not fetched in Wave 4 batch. Total stock populated via JAMA/CEIC.",
-      "veh.commercial-vehicle-stock": "World Bank vehicle series retired in API v2; OICA primary tables not fetched in Wave 4 batch.",
       "veh.vehicle-shipments": "Manufacturer-association shipment tables not fetched in Wave 4 batch.",
       "veh.vehicle-exports": "UN Comtrade/OICA vehicle trade tables not fetched in Wave 4 batch.",
       "veh.ev-stock": "IEA Global EV Outlook dataset not fetched in Wave 4 batch.",
@@ -181,11 +176,10 @@
       "com.ngo-membership": "Per-federation annual reports only; not fetched in Wave 4 batch.",
       "spo.licensed-athletes": "Per-federation registries only; no consolidated primary table fetched in Wave 4 batch.",
       "spo.stadium-capacity": "Per-venue operator records only; not fetched in Wave 4 batch.",
-      "spo.registered-football-players": "FIFA Big Count is an irregular census publication; not fetched in Wave 4 batch.",
+      "spo.registered-football-players": "FIFA Big Count 2006 primary PDF not retrievable from fifa.com in Wave 4 probes (2027-01-02): only secondary citations found, with conflicting totals (38M registered vs 265M active incl. unregistered, e.g. Coventry academic chapter citing FIFA 2007). No single primary value taken.",
       "spo.facility-count": "National facility registers only; not fetched in Wave 4 batch.",
       "rel.adherents-world": "ARDA/WRD world shares are populated for named traditions; a single all-religions adherent total would require summing shares (derivation not taken in Wave 4).",
       "rel.religiously-unaffiliated": "ARDA WRD non-religious components (agnostic/atheist) were ambiguous in the fetched profile rendering; left pending rather than deriving from unclear columns.",
-      "rel.places-of-worship": "National religious-corporation registries only; not fetched in Wave 4 batch.",
       "rel.clergy-count": "Denominational registries only; not fetched in Wave 4 batch.",
       "rel.temple-shrine-visitors": "Per-site operator counts with varying methods; not fetched in Wave 4 batch.",
       "cul.library-users": "National library statistics PDFs not fetched in Wave 4 batch.",
@@ -464,6 +458,42 @@
       "evidenceLimit": "Household definition varies."
     },
     {
+      "indicatorId": "hh.dwellings-stock",
+      "domainId": "households-housing",
+      "nameJa": "住宅ストック",
+      "nameEn": "Dwelling stock",
+      "unit": "dwellings",
+      "measureKind": "stock",
+      "geoGranularity": "country",
+      "cohortGranularity": "all-persons",
+      "timeGranularity": "decade",
+      "updateCadence": "decennial",
+      "primarySourceKind": "official-statistics",
+      "primarySourceName": "Census housing units",
+      "licenseClass": "cc-by",
+      "piiRisk": "none-aggregate",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Occupied plus vacant."
+    },
+    {
+      "indicatorId": "hh.vacant-dwellings",
+      "domainId": "households-housing",
+      "nameJa": "空き家数",
+      "nameEn": "Vacant dwellings",
+      "unit": "dwellings",
+      "measureKind": "stock",
+      "geoGranularity": "municipality",
+      "cohortGranularity": "all-persons",
+      "timeGranularity": "decade",
+      "updateCadence": "decennial",
+      "primarySourceKind": "official-statistics",
+      "primarySourceName": "Census housing units",
+      "licenseClass": "cc-by",
+      "piiRisk": "small-cell-risk",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Vacancy definition varies."
+    },
+    {
       "indicatorId": "health.infant-mortality-rate",
       "domainId": "health",
       "nameJa": "乳児死亡率",
@@ -516,6 +546,24 @@
       "piiRisk": "sensitive-domain",
       "evidenceStatus": "observed-explicit-ref",
       "evidenceLimit": "Rare-event estimates."
+    },
+    {
+      "indicatorId": "health.disease-prevalence",
+      "domainId": "health",
+      "nameJa": "疾病有病率",
+      "nameEn": "Disease prevalence (selected diseases)",
+      "unit": "cases per 100,000",
+      "measureKind": "stock",
+      "geoGranularity": "country",
+      "cohortGranularity": "age-band",
+      "timeGranularity": "year",
+      "updateCadence": "annual",
+      "primarySourceKind": "academic-compilation",
+      "primarySourceName": "IHME Global Burden of Disease",
+      "licenseClass": "cc-by",
+      "piiRisk": "sensitive-domain",
+      "evidenceStatus": "hypothesis",
+      "evidenceLimit": "Modeled burden estimates, not registry counts."
     },
     {
       "indicatorId": "health.tb-incidence",
@@ -1346,6 +1394,42 @@
       "evidenceLimit": "Passenger plus commercial basis varies."
     },
     {
+      "indicatorId": "veh.passenger-car-stock",
+      "domainId": "transport-vehicles",
+      "nameJa": "乗用車保有台数",
+      "nameEn": "Passenger cars in use",
+      "unit": "vehicles",
+      "measureKind": "stock",
+      "geoGranularity": "country",
+      "cohortGranularity": "vehicle-cohort",
+      "timeGranularity": "year",
+      "updateCadence": "annual",
+      "primarySourceKind": "registry-admin",
+      "primarySourceName": "OICA; national registries",
+      "licenseClass": "cc-by",
+      "piiRisk": "none-aggregate",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Registered fleet."
+    },
+    {
+      "indicatorId": "veh.commercial-vehicle-stock",
+      "domainId": "transport-vehicles",
+      "nameJa": "商用車保有台数",
+      "nameEn": "Commercial vehicles in use",
+      "unit": "vehicles",
+      "measureKind": "stock",
+      "geoGranularity": "country",
+      "cohortGranularity": "vehicle-cohort",
+      "timeGranularity": "year",
+      "updateCadence": "annual",
+      "primarySourceKind": "registry-admin",
+      "primarySourceName": "OICA; national registries",
+      "licenseClass": "cc-by",
+      "piiRisk": "none-aggregate",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Trucks and buses."
+    },
+    {
       "indicatorId": "veh.vehicle-production",
       "domainId": "transport-vehicles",
       "nameJa": "自動車生産台数",
@@ -1884,6 +1968,24 @@
       "piiRisk": "small-cell-risk",
       "evidenceStatus": "hypothesis",
       "evidenceLimit": "Practice vs affiliation differs."
+    },
+    {
+      "indicatorId": "rel.places-of-worship",
+      "domainId": "religion-culture",
+      "nameJa": "礼拝施設数",
+      "nameEn": "Places of worship (registry series)",
+      "unit": "facilities",
+      "measureKind": "stock",
+      "geoGranularity": "country",
+      "cohortGranularity": "facility-cohort",
+      "timeGranularity": "year",
+      "updateCadence": "annual",
+      "primarySourceKind": "registry-admin",
+      "primarySourceName": "National religious-corporation registries",
+      "licenseClass": "public-domain",
+      "piiRisk": "none-aggregate",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Registered facilities only."
     }
   ],
   "values": [
@@ -13192,6 +13294,24 @@
       "aggregateRid": "sp-agg-6e7fe4d2ff0cdde3e930f51ed14d136a"
     },
     {
+      "indicatorId": "health.disease-prevalence",
+      "value": 11235.429,
+      "unit": "cases per 100,000",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "age18plus",
+      "cohortGranularity": "age-band",
+      "timeBucket": "2022",
+      "timeGranularity": "year",
+      "primarySourceUrl": "https://ghoapi.azureedge.net/api/NCD_DIABETES_PREVALENCE_CRUDE?$filter=SpatialDim%20eq%20%27JPN%27%20and%20Dim1%20eq%20%27SEX_BTSX%27",
+      "primarySourceName": "WHO Global Health Observatory API — NCD_DIABETES_PREVALENCE_CRUDE (Japan, both sexes)",
+      "licenseClass": "cc-by",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Derived: GHO crude diabetes prevalence 11.235429% (ages 18+, 2022) x 1000 = cases per 100,000 of the 18+ population.",
+      "aggregateRid": "sp-agg-1a408716c913fa0e759bed35bbc54cd5"
+    },
+    {
       "indicatorId": "health.health-expenditure-share",
       "value": 11.44974613,
       "unit": "share of GDP",
@@ -14254,6 +14374,24 @@
       "aggregateRid": "sp-agg-30d12db4c835d140e13857f76f971ce1"
     },
     {
+      "indicatorId": "hh.dwellings-stock",
+      "value": 65020000,
+      "unit": "dwellings",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "all",
+      "cohortGranularity": "all-persons",
+      "timeBucket": "2023",
+      "timeGranularity": "decade",
+      "primarySourceUrl": "https://www.stat.go.jp/data/jyutaku/2023/pdf/g_kekka.pdf",
+      "primarySourceName": "Statistics Bureau of Japan — 2023 Housing and Land Survey, preliminary tabulation (Oct 1, 2023)",
+      "licenseClass": "cc-by",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary SBJ preliminary bulletin rounds to nearest 10,000 dwellings (6502万戸 total dwellings).",
+      "aggregateRid": "sp-agg-4b09eaa2feb346ba567d3867bf0c9fb1"
+    },
+    {
       "indicatorId": "hh.households-total",
       "value": 55830000,
       "unit": "households",
@@ -14270,6 +14408,24 @@
       "evidenceStatus": "observed-explicit-ref",
       "evidenceLimit": "Bulletin rounds to nearest thousand households (55,830 thousand) as of Oct 1, 2020, with imputation.",
       "aggregateRid": "sp-agg-e3401294b52dbf259fb875bf719ad4cc"
+    },
+    {
+      "indicatorId": "hh.vacant-dwellings",
+      "value": 9000000,
+      "unit": "dwellings",
+      "geoKey": "JP",
+      "geoGranularity": "municipality",
+      "cohortKey": "all",
+      "cohortGranularity": "all-persons",
+      "timeBucket": "2023",
+      "timeGranularity": "decade",
+      "primarySourceUrl": "https://www.stat.go.jp/data/jyutaku/2023/pdf/g_kekka.pdf",
+      "primarySourceName": "Statistics Bureau of Japan — 2023 Housing and Land Survey, preliminary tabulation (Oct 1, 2023)",
+      "licenseClass": "cc-by",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary SBJ preliminary bulletin rounds to nearest 10,000 dwellings (900万戸 vacant, 13.8% vacancy).",
+      "aggregateRid": "sp-agg-4e1ed5d1201531a0bc555a8ff852f3ce"
     },
     {
       "indicatorId": "rel.adherents-country",
@@ -14378,6 +14534,24 @@
       "evidenceStatus": "observed-explicit-ref",
       "evidenceLimit": "Derived: 25.16% world share x ARDA world total population 7,335,774,068 (WRD 2025 profile).",
       "aggregateRid": "sp-agg-98bb31a20153c6b13a4a37b05b491e3f"
+    },
+    {
+      "indicatorId": "rel.places-of-worship",
+      "value": 180433,
+      "unit": "facilities",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "all-facilities",
+      "cohortGranularity": "facility-cohort",
+      "timeBucket": "2019",
+      "timeGranularity": "year",
+      "primarySourceUrl": "https://www.bunka.go.jp/tokei_hakusho_shuppan/hakusho_nenjihokokusho/shukyo_nenkan/pdf/r02nenkan_gaiyo.pdf",
+      "primarySourceName": "Agency for Cultural Affairs (Bunka-chō) — Religious Almanac 2020 edition summary (Religious Statistics Survey)",
+      "licenseClass": "public-domain",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary almanac summary: unit religious corporations (shrines/temples/churches facilities) total 180,433 as of Dec 31, 2019 (Shinto-system 84,546; Buddhist-system 76,970).",
+      "aggregateRid": "sp-agg-02a67fcc130240c14e4334e710052ae6"
     },
     {
       "indicatorId": "sns.premium-subscribers",
@@ -14704,6 +14878,42 @@
       "aggregateRid": "sp-agg-2fba22dc91dbdf147c08337b63ae1f16"
     },
     {
+      "indicatorId": "veh.commercial-vehicle-stock",
+      "value": 17078271,
+      "unit": "vehicles",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "all-vehicles",
+      "cohortGranularity": "vehicle-cohort",
+      "timeBucket": "2024",
+      "timeGranularity": "year",
+      "primarySourceUrl": "https://www.jama.or.jp/english/reports/docs/MIoJ2025_e.pdf",
+      "primarySourceName": "JAMA — The Motor Industry of Japan 2025 (vehicles in use by type, end-2024)",
+      "licenseClass": "cc-by",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary JAMA by-type table: trucks standard 14,401,704 + mini 2,467,748 + buses 208,819 (sum; excludes special-purpose vehicles 1,811,562).",
+      "aggregateRid": "sp-agg-7deec7b219bbc69050f78f627df2e041"
+    },
+    {
+      "indicatorId": "veh.passenger-car-stock",
+      "value": 33295940,
+      "unit": "vehicles",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "all-vehicles",
+      "cohortGranularity": "vehicle-cohort",
+      "timeBucket": "2024",
+      "timeGranularity": "year",
+      "primarySourceUrl": "https://www.jama.or.jp/english/reports/docs/MIoJ2025_e.pdf",
+      "primarySourceName": "JAMA — The Motor Industry of Japan 2025 (vehicles in use by type, end-2024)",
+      "licenseClass": "cc-by",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary JAMA by-type table: standard 21,361,984 + small 8,442,692 + mini 3,491,264 passenger cars in use (sum; total fleet 78,743,110 cross-checks).",
+      "aggregateRid": "sp-agg-d70b3fe4fdbd972b2a46ac845901136b"
+    },
+    {
       "indicatorId": "veh.vehicle-production",
       "value": 8230000,
       "unit": "vehicles per year",
@@ -14738,6 +14948,24 @@
       "evidenceStatus": "observed-explicit-ref",
       "evidenceLimit": "Primary JAMA report text: passenger car and commercial vehicle demand in Japan in 2024 stood at 4.42 million units (operator-rounded).",
       "aggregateRid": "sp-agg-597b2662cc9843a96238a9882469a9d4"
+    },
+    {
+      "indicatorId": "veh.vehicle-sales-new",
+      "value": 3725200,
+      "unit": "vehicles per year",
+      "geoKey": "JP",
+      "geoGranularity": "country",
+      "cohortKey": "passenger-cars",
+      "cohortGranularity": "vehicle-cohort",
+      "timeBucket": "2024",
+      "timeGranularity": "year",
+      "primarySourceUrl": "https://oica.net/wp-content/uploads/2026/04/sales-cars-2025.pdf",
+      "primarySourceName": "OICA — Registrations or Sales of New Vehicles, Passenger Cars (2025 edition table)",
+      "licenseClass": "operator-terms",
+      "retrievedAt": "2027-01-02",
+      "evidenceStatus": "observed-explicit-ref",
+      "evidenceLimit": "Primary OICA table row JAPAN 2024 passenger-car registrations/sales = 3,725,200 (cross-checks JAMA narrative 3.73M).",
+      "aggregateRid": "sp-agg-21e72252df8f2874bacf962117de07b1"
     },
     {
       "indicatorId": "veh.vehicle-stock-total",
